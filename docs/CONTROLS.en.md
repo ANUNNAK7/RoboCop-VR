@@ -1,4 +1,4 @@
-# Quest controls · RCVR Native 0.9.21
+# Quest controls · RCVR Native 0.9.22
 
 **Grip** is the side button under your middle finger. **Trigger** is under your index finger. After a pause, center both sticks and release the buttons, grips and triggers.
 
@@ -15,7 +15,7 @@
 | X | Tap to toggle the scanner. Hold for 0.4 seconds to heal. |
 | Y | Tap for the character menu. Hold for a quarter of a second to choose an ability. |
 
-**Abilities** — Keep Y held and move your left palm up for Dash, right for Shield, down for Shockwave or left for Slow Motion. Release Y on the highlighted option to activate it. Return your palm to the center and release to cancel. The game controls which abilities are available.
+**Abilities** — Hold Y and move your left palm. The dot shows where you are pointing. Move up for Dash, right for Shield, down for Shockwave or left for Slow Motion. When the label grows and changes color, **release Y** to activate it. Return your palm to the center and release to cancel. If you see «НЕДОСТУПНО» (Unavailable), check the skill unlock and cooldown.
 
 ## Weapons and reloading
 

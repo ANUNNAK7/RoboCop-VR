@@ -33,6 +33,7 @@ for f in sorted((root / "native").rglob("*")):
 for f in ("tools/build_native.ps1", "tools/Install-RCVRStereo.ps1", "tools/check_stereo_pair.py",
           "docs/INSTALL.en.md", "docs/INSTALL.ru.md", "docs/CONTROLS.en.md", "docs/CONTROLS.ru.md",
           "packaging/guides.py", "packaging/export_source.py", "packaging/Setup.wxs",
+          "packaging/Setup.en.wxl", "packaging/Setup.ru.wxl",
           "packaging/build-release.ps1", "packaging/test-package.ps1", "packaging/AdapterTest.cs"):
     include(f)
 for f in sorted((root / "packaging/licenses").glob("*.txt")):

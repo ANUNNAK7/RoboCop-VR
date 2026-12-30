@@ -875,6 +875,86 @@ class HUDTest(unittest.TestCase):
         for name in names:
             self.assertNotIn(name,s.captions)
 
+    def test_power_release_uses_game_component_and_stereo_feedback(self):
+        for family in (False,True):
+            lua=LuaRuntime(unpack_returned_tuples=True)
+            s=lua.execute(MOCK,SOURCE,DISPLAY,False,family)
+            lua.execute(r"""
+                local s,source=...
+                local c=assert(load(source))()
+                local ctx=s.ctx
+                local p,pawn=ctx.p,ctx.s.pawn
+                ctx.s.yaw=0
+                p.flags,p.token,p.lx,p.ly,p.rx,p.ry=1,7,0,0,0,0
+                p.leftTrigger,p.rightTrigger,p.leftGrip,p.rightGrip=0,0,0,1
+                p.pose={{yaw=0},{},{},{x=50,y=-10,z=-5},{}}
+                local find=StaticFindObject
+                local cls={IsValid=function()return true end}
+                function StaticFindObject(path)
+                    if path=="/Game/Blueprints/Abilities/Abilities/GA_Shield.GA_Shield_C" then return cls end
+                    return find(path)
+                end
+                local count=0
+                pawn.AbilitySystemComponent={
+                    IsValid=function()return true end,
+                    TryActivateAbilityByClass=function(self,kind)
+                        assert(kind==cls)
+                        count=count+1
+                        return count==1
+                    end,
+                }
+                local function tick(y,f,r,u)
+                    p.y=y
+                    p.ns=p.ns+25000000
+                    ctx.eyes[4]={x=f,y=r,z=u}
+                    p.pose[4]=ctx.eyes[4]
+                    c.step(ctx.s,p)
+                    assert(c.command(p)=="")
+                    assert(s.frame())
+                end
+                local function start()
+                    c.reset()
+                    tick(false,50,-10,-5)
+                    for j=1,12 do tick(true,50,-10,-5) end
+                    assert(p.questWheel and p.questWheel.selected==0)
+                end
+                -- At 21 cm the old front-plane rejection discarded an
+                -- otherwise centered hit. A release must submit once.
+                start()
+                tick(true,21,.29,-2.1)
+                assert(p.questWheel.selected==2 and count==0)
+                for j=1,5 do tick(true,21,.29,-2.1) end
+                tick(false,21,.29,-2.1)
+                assert(count==1 and p.questNotice=="ЩИТ")
+                s.inspect()
+            """,s,CONTROLS)
+            self.assertEqual(s.captions.count("ЩИТ"),2)
+            self.assertNotIn("ОТПУСТИ Y",s.captions)
+            # The hand mesh can be constrained by a two-handed grip.
+            lua.execute(r"""
+                local s,source=...
+                local c=assert(load(source))()
+                local ctx,p=s.ctx,s.ctx.p
+                ctx.pose={origin={x=0,y=0,z=0},yaw=0,left={hand={p={x=50,y=-10,z=-5}}}}
+                local function tick(y,r)
+                    p.y=y
+                    p.ns=p.ns+25000000
+                    ctx.eyes[4]={x=50,y=r,z=-5}
+                    p.pose[4]=ctx.eyes[4]
+                    c.step(ctx.s,p)
+                    assert(c.command(p)=="")
+                    assert(s.frame())
+                end
+                tick(false,-10)
+                for j=1,12 do tick(true,-10) end
+                tick(true,1)
+                assert(p.questWheel.selected==2)
+                tick(false,1)
+                assert(p.questNotice:find("НЕДОСТУПНО"))
+                s.inspect()
+            """,s,CONTROLS)
+            self.assertEqual(s.captions.count("ЩИТ  ·  НЕДОСТУПНО"),2)
+
     def test_left_palm_routes_current_ik_and_quest_y_release(self):
         for family in (False,True):
             lua=LuaRuntime(unpack_returned_tuples=True)

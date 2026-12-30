@@ -72,24 +72,31 @@ try {
         $manifest+='<?endif?>'
     }
     [IO.File]::WriteAllLines("$run/Files.wxi",@('<Include>')+$manifest+@('</Include>'))
-    $msi="$out/$name-x64.msi"
-    & "$run/wix/candle.exe" -nologo -arch x64 "-dVersion=$version" "-dPayload=$payload" "-dIconPath=$root\.qa\native03\RCVR.ico" "-I$run" -out "$run/Setup.wixobj" packaging/Setup.wxs
-    if($LASTEXITCODE){throw 'WiX compile failed'}
-    # This package is exclusively per-user. ICE91 only flags lack of
-    # per-machine support for LocalAppDataFolder. Keep other checks enabled.
-    & "$run/wix/light.exe" -nologo -sice:ICE91 -ext "$run/wix/WixUIExtension.dll" -cultures:ru-ru -spdb -out $msi "$run/Setup.wixobj"
-    if($LASTEXITCODE){throw 'MSI generation failed'}
+    $installers=@()
+    foreach($lang in 'en','ru'){
+        $culture,$lcid,$cp=if($lang -eq 'ru'){'ru-ru',1049,1251}else{'en-us',1033,1252}
+        $msi="$out/$name-$lang-x64.msi"
+        $obj="$run/Setup.$lang.wixobj"
+        & "$run/wix/candle.exe" -nologo -arch x64 "-dVersion=$version" "-dPayload=$payload" "-dIconPath=$root\.qa\native03\RCVR.ico" "-dLang=$lang" "-dLcid=$lcid" "-dCp=$cp" "-I$run" -out $obj packaging/Setup.wxs
+        if($LASTEXITCODE){throw "WiX compile failed ($lang)"}
+        # Per-user installation only. ICE91 flags lack of per-machine support.
+        & "$run/wix/light.exe" -nologo -sice:ICE91 -ext "$run/wix/WixUIExtension.dll" "-cultures:$culture" -loc "packaging/Setup.$lang.wxl" -spdb -out $msi $obj
+        if($LASTEXITCODE){throw "MSI generation failed ($lang)"}
+        $installers+=$msi
+    }
     & $Python -B packaging/export_source.py $out
     if ($LASTEXITCODE) {throw 'Source audit failed'}
     $notes=if(Test-Path 'packaging/public/RELEASE.md'){'packaging/public/RELEASE.md'}else{'RELEASE.md'}
     Copy-Item -LiteralPath $notes -Destination "$out/RELEASE.md" -Force
-    $files=@($msi,"$out/$name-source.zip","$out/RELEASE.md")
+    $files=$installers+@("$out/$name-source.zip","$out/RELEASE.md")
     foreach($type in 'setup','portable'){
         $path="$out/$name-$type.zip"
         $archive=[IO.Compression.ZipArchive]::new([IO.File]::Create($path),[IO.Compression.ZipArchiveMode]::Create)
         try {
             if($type -eq 'setup'){
-                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$msi,"$name-x64.msi")
+                foreach($installer in $installers){
+                    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$installer,[IO.Path]::GetFileName($installer))
+                }
                 $entries=Get-ChildItem -LiteralPath $payload -File -Filter '*.txt' | Where-Object Name -ne 'README.txt'
             } else {
                 $entries=Get-ChildItem -LiteralPath $payload -Recurse -File

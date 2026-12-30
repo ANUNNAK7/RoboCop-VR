@@ -26,7 +26,7 @@ struct Channel {
                       L"\\Scripts\\holster_vr.lua",L"\\Scripts\\scanner.lua",L"\\Scripts\\action.lua",
                       L"\\Scripts\\holster.lua",L"\\Scripts\\shoulder.lua",L"\\Scripts\\gait.lua",L"\\Scripts\\palms.lua",L"\\Scripts\\contact_vr.lua",L"\\Scripts\\props_vr.lua",L"\\Scripts\\impact.lua",L"\\Scripts\\armor.lua",L"\\Scripts\\impact_vr.lua",L"\\Scripts\\armor_vr.lua",L"\\Scripts\\glass_vr.lua",L"\\Scripts\\rcvr_paths.lua"}){
             auto attr=GetFileAttributesW((dir+sub).c_str());
-            if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_DIRECTORY))fail("Stereo module 0.9.21 is not installed");
+            if(attr==INVALID_FILE_ATTRIBUTES||(attr&FILE_ATTRIBUTE_DIRECTORY))fail("Stereo module 0.9.22 is not installed");
         }
         const auto path=dir+L"\\frame.rcvr";
         // Precreated, fixed length file in our own mod directory. A single

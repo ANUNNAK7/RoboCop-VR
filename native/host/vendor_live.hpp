@@ -76,7 +76,7 @@ class LiveVendor {
             if(nv){
                 auto hr=verified.load((dir+L"rcvr-dlssg.dll").c_str(),(dir+L"nvngx_dlssg.dll").c_str());
                 if(hr!=S_OK)return hr;
-                hr=verified.configure(o,"eed0b47d-f3cb-4ec0-beb8-ce2a89222f2a","0.9.21-fg-lab",(dir+L"data").c_str(),false,true);
+                hr=verified.configure(o,"eed0b47d-f3cb-4ec0-beb8-ce2a89222f2a","0.9.22-fg-lab",(dir+L"data").c_str(),false,true);
                 if(hr!=S_OK)return hr;
             }else{
                 if(!fi.open(dir+L"amd_fidelityfx_dx12.dll"))return E_FAIL;

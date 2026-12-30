@@ -349,15 +349,53 @@ end
 
 -- Tap Y opens the game's inventory. A hold reserves the left hand for
 -- four RoboCop abilities. The HUD hit-tests the visible palm after IK.
--- The command enum is the entire interface to the foreground-window
--- router. Commands cannot supply a key, a path or a target window.
+-- Use the playing pawn's existing GameplayAbility grants. Both games
+-- ship these four Blueprints. Never grant a skill or change cooldowns.
 local actions={"DASH","SHIELD","WAVE","TIME"}
+local classes={"GA_Dash","GA_Shield","GA_ShockWave","GA_Slomo"}
+local labels={"РЫВОК","ЩИТ","ВОЛНА","ВРЕМЯ"}
 local holdNs=240000000
 local buttons={}
 local function issue(p,name)
     buttons.message=" "..name.." "..p.id
     buttons.deadline=p.ns+300000000
     print("[RCVR2] INPUT command "..name.." id="..p.id.."\n")
+end
+-- Resolve only on the release edge. Do not retain UObjects between levels.
+local function abilityTarget(s,index)
+    if type(StaticFindObject)~="function" then return nil,"lookup" end
+    local asc=s.pawn.AbilitySystemComponent
+    if not valid(asc) or not asc.TryActivateAbilityByClass then return nil,"component" end
+    local name=classes[index]
+    local cls=StaticFindObject("/Game/Blueprints/Abilities/Abilities/"..name.."."..name.."_C")
+    if not valid(cls) then return nil,"class" end
+    return asc,cls
+end
+local function activate(asc,cls)
+    return asc:TryActivateAbilityByClass(cls,true)
+end
+local function usePower(t,s,p,index)
+    local ok,asc,cls=pcall(abilityTarget,s,index)
+    local state,notice
+    if not ok or not asc then
+        -- Only a missing API/class may use the old fixed host binding.
+        -- A rejected, ambiguous or already submitted request is final.
+        issue(p,actions[index])
+        state="key-"..(ok and cls or "lookup-error")
+        notice="ЗАПРОС"
+    else
+        local called,accepted=pcall(activate,asc,cls)
+        if called and accepted==true then
+            state,notice="accepted",nil
+        elseif called and accepted==false then
+            state,notice="rejected","НЕДОСТУПНО"
+        else
+            state,notice=called and "unknown" or "error","НЕТ ОТВЕТА"
+        end
+    end
+    t.notice=labels[index]..(notice and "  ·  "..notice or "")
+    t.noticeUntil=p.ns+(notice and 1150000000 or 650000000)
+    print("[RCVR2] INPUT ability "..actions[index].." "..state.." id="..p.id.."\n")
 end
 function M.command(p)
     local t=buttons
@@ -388,6 +426,7 @@ local function disarm()
 end
 local function wheel(t,s,p,cancel)
     if cancel or p.leftLost or not p.pose[4] then
+        if t.wheel then print("[RCVR2] INPUT ability cancel input id="..p.id.."\n") end
         t.pressY,t.wheel=nil,nil
     elseif p.y then
         if not t.y then
@@ -395,24 +434,32 @@ local function wheel(t,s,p,cancel)
             t.block=true
         end
         if t.pressY and p.ns-t.pressY>=holdNs and not s.murphy then
-            t.wheel=t.wheel or {selected=0}
+            t.wheel=t.wheel or {selected=0,pawn=s.pawnId,world=s.worldId}
         end
     elseif t.pressY then
         local w=t.wheel
         if p.ns-t.pressY<holdNs then
             issue(p,"INVENTORY")
-        elseif w and not s.murphy and actions[w.selected] and w.drawn and
+        elseif w and not s.murphy and w.pawn==s.pawnId and w.world==s.worldId
+                and actions[w.selected] and w.drawn and
                 p.ns>=w.drawn and p.ns-w.drawn<=100000000 then
             -- Commit only what was highlighted in both eyes. If the
             -- controller jumped between that frame and release, cancel.
             local a,b=w.grip,p.pose[4]
             if a and (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2<=9^2 then
-                issue(p,actions[w.selected])
+                usePower(t,s,p,w.selected)
             end
+        elseif w and w.selected==0 and not s.murphy then
+            print("[RCVR2] INPUT ability cancel "..(w.drawn and "center" or "no-panel").." id="..p.id.."\n")
         end
         t.pressY,t.wheel=nil,nil
     end
     p.questWheel=t.wheel
+    if t.notice and p.ns<t.noticeUntil and not p.y and not s.murphy then
+        p.questNotice=t.notice
+    else
+        t.notice=nil
+    end
 end
 local function buttonsStep(s,p)
     if not p.armInput or p.preview then disarm();return end
@@ -431,7 +478,10 @@ local function buttonsStep(s,p)
         return
     end
     local neutral=p.rx*p.rx+p.ry*p.ry<.335^2
-    wheel(t,s,p,click or trigger or p.x or l or r)
+    -- Resting a finger lightly on the trigger while reaching must not
+    -- discard a visible selection. Keep the stricter tap/inventory guard.
+    local threshold=t.wheel and .32 or .15
+    wheel(t,s,p,click or p.leftTrigger>=threshold or p.rightTrigger>=threshold or p.x or l or r)
     local y=p.ry
     local dir=y>.645 and 1 or y<-.645 and -1 or nil
     if math.abs(y)<.335 then t.vertical=nil
@@ -626,6 +676,7 @@ local function continuous(s,p)
 end
 function M.step(s,p)
     halt()
+    p.questNotice,p.questWheel=nil,nil
     if not probed and type(StaticFindObject)=="function" then
         probed=true
         local ok,result=pcall(probe)

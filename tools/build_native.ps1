@@ -59,7 +59,7 @@ try {
     # Never package a metadata-only observer in a user-facing release.
     $work = if ($ProbeEyes) { '.qa\native11\probe' } else { '.qa\native03' }
     $stage = "$work\stage"
-    $name = 'RCVR-Native-0.9.21'
+    $name = 'RCVR-Native-0.9.22'
     $out = if ($ProbeEyes) { "$work\$name" } else { "build\$name" }
     foreach ($folder in $stage,"$work\core",".qa\native11",".qa\native\zigcache",".qa\native\ziglocal") {
         $null = New-Item -ItemType Directory -Force -Path $folder
@@ -163,6 +163,8 @@ try {
     & "$stage\RCVR.exe" --selftest "$work\report.txt" "$work\launcher.png" "$work\active.png" "$work\desktop.png" | Out-Null
     Assert-RcvrExit 'Launcher selftest'
     Get-Content "$work\report.txt" | Where-Object { $_ -like 'PASS*' }
+    & "$stage\RCVR.exe" --selftest-ru "$work\report-ru.txt" "$work\launcher-ru.png" "$work\active-ru.png" "$work\desktop-ru.png" | Out-Null
+    Assert-RcvrExit 'Russian launcher selftest'
     if ($HardwareTest) {
         if (Get-Process -Name 'RoboCop*','RCVR*','UEVR*' -ErrorAction SilentlyContinue) {
             throw 'Close the game and VR host before running the standalone GPU test.'

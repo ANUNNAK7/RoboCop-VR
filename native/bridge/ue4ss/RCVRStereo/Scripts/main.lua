@@ -943,5 +943,5 @@ local function tick()
 end
 if EngineTickAvailable~=false and type(LoopInGameThreadAfterFrames)=="function" then
     local ok,err=pcall(LoopInGameThreadAfterFrames,1,tick)
-    if ok then log("READY 0.9.21") else log("STOP engine tick "..tostring(err)) end
+    if ok then log("READY 0.9.22") else log("STOP engine tick "..tostring(err)) end
 else log("STOP UE4SS 4.x game thread API required") end

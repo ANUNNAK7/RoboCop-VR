@@ -16,10 +16,27 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("RCVR Native")]
-[assembly: System.Reflection.AssemblyVersion("0.9.21.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.9.21.0")]
+[assembly: System.Reflection.AssemblyVersion("0.9.22.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.9.22.0")]
 
 namespace RCVR {
+    // The launcher language is independent of the games and of wire formats.
+    internal static class Ui {
+        internal static bool Russian { get; private set; }
+        internal static string T(string en, string ru) { return Russian ? ru : en; }
+        internal static CultureInfo NumberFormat {
+            get { return Russian ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.InvariantCulture; }
+        }
+        static string FileName(string settings) {
+            return settings == null ? null : Path.Combine(settings,"launcher-language.txt");
+        }
+        internal static void Load(string settings) { Russian = Preference.Read(FileName(settings)) == "1"; }
+        internal static bool Choose(string settings, bool russian) {
+            Russian = russian;
+            return Preference.Save(FileName(settings),russian ? 1 : 0);
+        }
+    }
+
     internal sealed class Game {
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
@@ -38,10 +55,10 @@ namespace RCVR {
         }
         internal bool Installed { get { return FileName != null; } }
         internal string Uri { get { return "steam://rungameid/" + Id; } }
-        internal const string AdapterHint = "Для двух камер установите адаптер этой игры.";
-        internal const string FamilyRestart = "Закройте игру и запустите её заново из лаунчера. Режим стерео задаётся при запуске.";
-        internal const string FamilyDirect = "Для общей сцены установите Direct и актуальный адаптер этой игры.";
-        internal const string FamilySteam = "Для общей сцены нужен Steam.exe. Откройте Steam и обновите список.";
+        internal static string AdapterHint { get { return Ui.T("Install the adapter for this game to enable stereo.", "Для двух камер установите адаптер этой игры."); } }
+        internal static string FamilyRestart { get { return Ui.T("Close the game and reopen it from the launcher. Stereo mode is set at startup.", "Закройте игру и запустите её заново из лаунчера. Режим стерео задаётся при запуске."); } }
+        internal static string FamilyDirect { get { return Ui.T("Family mode requires Direct and the latest game adapter.", "Для общей сцены установите Direct и актуальный адаптер этой игры."); } }
+        internal static string FamilySteam { get { return Ui.T("Family mode requires Steam.exe. Open Steam and refresh.", "Для общей сцены нужен Steam.exe. Откройте Steam и обновите список."); } }
         internal bool HasAdapter { get { return AdapterPresent(FileName, File.Exists); } }
         internal bool HasDirect {
             get {
@@ -55,14 +72,14 @@ namespace RCVR {
         static string ScriptHash(SHA256 sha, string dir, string module) {
             string path = Path.Combine(dir, module);
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Ссылка вместо модуля " + module);
+                throw new InvalidDataException(Ui.T("Expected a module but found a link at ", "Ссылка вместо модуля ") + module);
             using (var stream = File.OpenRead(path)) {
                 if (stream.Length == 0 || stream.Length > 4194304) throw new InvalidDataException(module);
                 if (module == "main.lua") {
                     string version = typeof(Game).Assembly.GetName().Version.ToString(3);
                     using (var reader = new StreamReader(stream, Encoding.UTF8, true, 4096, true))
                         if (!reader.ReadToEnd().Contains("\"READY " + version + "\""))
-                            throw new InvalidDataException("Другая версия адаптера.");
+                            throw new InvalidDataException(Ui.T("Adapter version mismatch.", "Другая версия адаптера."));
                     stream.Position = 0;
                 }
                 return Convert.ToBase64String(sha.ComputeHash(stream));
@@ -154,7 +171,7 @@ namespace RCVR {
             return start;
         }
         internal bool OpenSteam(bool stereo = false, bool family = false) {
-            if (!File.Exists(FileName)) throw new FileNotFoundException("Игра не найдена. Обновите список.");
+            if (!File.Exists(FileName)) throw new FileNotFoundException(Ui.T("Game not found. Refresh the list.", "Игра не найдена. Обновите список."));
             if (stereo && !HasAdapter) throw new FileNotFoundException(AdapterHint);
             if (family && (!HasDirect || !SameScripts(AppDomain.CurrentDomain.BaseDirectory)))
                 throw new InvalidOperationException(FamilyDirect);
@@ -283,9 +300,9 @@ namespace RCVR {
         }
         internal string VrIssue {
             get {
-                if (!File.Exists(Loader)) return "Не найден загрузчик OpenXR. Проверьте установку SteamVR.";
-                if (!File.Exists(Runtime) || RuntimeName == null) return "Не найдена активная среда OpenXR. Проверьте подключение шлема.";
-                if (!File.Exists(Host)) return "Рядом с RCVR.exe нужен файл RCVR-Host.exe.";
+                if (!File.Exists(Loader)) return Ui.T("OpenXR loader not found. Check your SteamVR installation.", "Не найден загрузчик OpenXR. Проверьте установку SteamVR.");
+                if (!File.Exists(Runtime) || RuntimeName == null) return Ui.T("No active OpenXR runtime found. Check the headset connection.", "Не найдена активная среда OpenXR. Проверьте подключение шлема.");
+                if (!File.Exists(Host)) return Ui.T("Place RCVR-Host.exe next to RCVR.exe.", "Рядом с RCVR.exe нужен файл RCVR-Host.exe.");
                 return null;
             }
         }
@@ -338,7 +355,7 @@ namespace RCVR {
             Ready=marker=="RCVR-FG-1 "+Program.Version+" "+game+" "+id;
         }
         internal static string Name(string id) {
-            return id=="nvidia" ? "DLSS-G" : id=="amd" ? "AMD FI" : "Выкл";
+            return id=="nvidia" ? "DLSS-G" : id=="amd" ? "AMD FI" : Ui.T("Off", "Выкл");
         }
         internal static bool Geometry(GraphicsPreferences profile) {
             return !profile.Dense && !profile.Scale80;
@@ -496,10 +513,10 @@ namespace RCVR {
         internal readonly Stopwatch Startup = Stopwatch.StartNew();
         internal bool OneClick { get { return Stereo && !ScreenTest; } }
         internal bool SharedGpu, UeEyes;
-        internal string Status = "Подключение к OpenXR…";
-        internal const string AutoXR = "Авто XR";
+        internal string Status = Ui.T("Connecting to OpenXR…", "Подключение к OpenXR…");
+        internal static string AutoXR { get { return Ui.T("Auto XR", "Авто XR"); } }
         internal const int DetailRequest = 125;
-        internal const string DetailXR = "XR Детали";
+        internal static string DetailXR { get { return Ui.T("XR Detail", "XR Детали"); } }
         internal const string NeuralXR = "XR+ 110%";
         internal const string FullXR = "XR 100%";
         internal const int FullXRRequest = 100; // host mode, never a 100 × 100 camera
@@ -522,7 +539,7 @@ namespace RCVR {
             StereoMotion = OneClick && (Family ? graphics.Motion : motion);
             FullFX = OneClick && (Family || effects);
             Wrist = OneClick || game == null ? wrist : WristPitch.Default;
-            if (screenTest) Status = "Подготовка двух камер…";
+            if (screenTest) Status = Ui.T("Preparing both cameras…", "Подготовка двух камер…");
             stop = new EventWaitHandle(false, EventResetMode.ManualReset, EventName);
         }
         internal string Arguments(string loader) {
@@ -537,7 +554,7 @@ namespace RCVR {
         internal void Stop(string error) {
             if (error != null) Error = error;
             Stopping = true;
-            Status = Error ?? "Завершение сеанса…";
+            Status = Error ?? Ui.T("Ending session…", "Завершение сеанса…");
             stop.Set();
         }
         internal void BeginLaunch(Func<bool> openGame, Action startHost) {
@@ -553,14 +570,14 @@ namespace RCVR {
             try {
                 SteamSent = openGame();
                 if (Family && !SteamSent) { Stop(RCVR.Game.FamilyRestart); return; }
-                Status = OneClick ? "Открываем игру и подключаем шлем…" :
-                    SteamSent ? "Запуск игры в Steam…" : "Ждём изображение открытой игры…";
+                Status = OneClick ? Ui.T("Opening the game and connecting your headset…", "Открываем игру и подключаем шлем…") :
+                    SteamSent ? Ui.T("Starting the game in Steam…", "Запуск игры в Steam…") : Ui.T("Waiting for the game image…", "Ждём изображение открытой игры…");
             } catch (Exception ex) { Stop("Steam • " + ex.Message); }
         }
         internal void Progress() {
             if (Stopping || Captured || !OneClick) return;
-            if (Ready) Status = WindowSeen ? "Окно игры найдено. Ждём первый кадр…" : "Шлем подключён. Ждём окно игры…";
-            else Status = WindowSeen ? "Игра открыта. Подключите и наденьте шлем." : "Запускаем игру и подключаем шлем…";
+            if (Ready) Status = WindowSeen ? Ui.T("Game window found. Waiting for the first frame…", "Окно игры найдено. Ждём первый кадр…") : Ui.T("Headset connected. Waiting for the game window…", "Шлем подключён. Ждём окно игры…");
+            else Status = WindowSeen ? Ui.T("The game is open. Connect and put on your headset.", "Игра открыта. Подключите и наденьте шлем.") : Ui.T("Starting the game and connecting your headset…", "Запускаем игру и подключаем шлем…");
         }
         static string Dimensions(string line, int min = 16, int max = 16384) {
             string[] parts = line.Split(' ');
@@ -573,13 +590,13 @@ namespace RCVR {
         static string Fps(string value) {
             double result;
             return Double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out result)
-                && result >= 0 && result < 10000 ? result.ToString("0.#", CultureInfo.GetCultureInfo("ru-RU")) : null;
+                && result >= 0 && result < 10000 ? result.ToString("0.#", Ui.NumberFormat) : null;
         }
         static string Milliseconds(string value) {
             double ms;
             if (!Double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out ms)
                 || Double.IsNaN(ms) || ms < 0 || ms > 60000) return "—";
-            return ms.ToString("0.00", CultureInfo.GetCultureInfo("ru-RU")) + " мс";
+            return ms.ToString("0.00", Ui.NumberFormat) + Ui.T(" ms", " мс");
         }
         void ClearMetrics() {
             XrFps = GameFps = GeneratedFps = Interval95 = Age95 = Prep = Gpu = null;
@@ -597,42 +614,42 @@ namespace RCVR {
             return changed;
         }
         string CaptureStatus() {
-            if (!Stereo) return "Изображение игры в шлеме.";
-            if (Family && ViewMode == "STEREO") return "STEREO  ·  Общая сцена UE  ·  Direct → OpenXR" +
+            if (!Stereo) return Ui.T("Game visible in the headset.", "Изображение игры в шлеме.");
+            if (Family && ViewMode == "STEREO") return Ui.T("STEREO  ·  Shared scene in UE  ·  Direct → OpenXR", "STEREO  ·  Общая сцена UE  ·  Direct → OpenXR") +
                 (QueuePolicy==null ? "" : "  ·  " + QueuePolicy);
-            if (ViewMode == "STEREO") return ScreenTest ? "STEREO  ·  Адаптер включил обе камеры."
-                : UeEyes ? "STEREO  ·  Direct  ·  Текстуры двух камер Unreal Engine → OpenXR"
-                : (SharedGpu ? "STEREO  ·  DirectX 12 → OpenXR" : "STEREO  ·  Захват окна Windows → OpenXR");
-            if (ViewMode == "MONO") return "MONO  ·  Меню или ожидание стереопары.";
-            return "Проверка изображения двух камер…";
+            if (ViewMode == "STEREO") return ScreenTest ? Ui.T("STEREO  ·  Both cameras active.", "STEREO  ·  Адаптер включил обе камеры.")
+                : UeEyes ? Ui.T("STEREO  ·  Direct  ·  Both Unreal Engine cameras → OpenXR", "STEREO  ·  Direct  ·  Текстуры двух камер Unreal Engine → OpenXR")
+                : (SharedGpu ? "STEREO  ·  DirectX 12 → OpenXR" : Ui.T("STEREO  ·  Windows capture → OpenXR", "STEREO  ·  Захват окна Windows → OpenXR"));
+            if (ViewMode == "MONO") return Ui.T("MONO  ·  In a menu or waiting for stereo.", "MONO  ·  Меню или ожидание стереопары.");
+            return Ui.T("Checking both camera views…", "Проверка изображения двух камер…");
         }
         internal void Receive(string message, Func<bool> openGame) {
             if (Stopping || String.IsNullOrEmpty(message)) return;
             if (Family) {
                 if (Vendor!=null) {
                     if (message=="FG_READY "+Vendor) {
-                        VendorState="Готов к работе"; VendorFallback=false;
+                        VendorState=Ui.T("Ready", "Готов к работе"); VendorFallback=false;
                     } else if (message=="FG_ACTIVE "+Vendor) {
-                        VendorState="Пара выведена"; VendorFallback=false;
+                        VendorState=Ui.T("Pair displayed", "Пара выведена"); VendorFallback=false;
                     } else if (message.StartsWith("FG_FALLBACK ",StringComparison.Ordinal)) {
                         string reason=message.Substring(12).ToLowerInvariant();
                         VendorState=reason.Contains("size") || reason.Contains("resolution") || reason.Contains("geometry") ?
-                            "Нужны 2112×2376" : reason.Contains("input") || reason.Contains("source") ?
-                            "Нет данных UE" : "Отключено хостом";
+                            Ui.T("Needs 2112×2376", "Нужны 2112×2376") : reason.Contains("input") || reason.Contains("source") ?
+                            Ui.T("No UE data", "Нет данных UE") : Ui.T("Disabled by host", "Отключено хостом");
                         VendorFallback=true;
                     } else if (message=="WAITING" || message=="MONO" || message=="SURFACE restored") {
-                        if (!VendorFallback) VendorState="Ожидание";
+                        if (!VendorFallback) VendorState=Ui.T("Waiting", "Ожидание");
                     }
                 }
                 switch (message) {
-                    case "FAMILY latency=game": QueuePolicy = "Очередь игры"; break;
-                    case "FAMILY latency=reflex": QueuePolicy = "Запрос Reflex"; break;
-                    case "FAMILY latency=short": QueuePolicy = "Короткая очередь"; break;
-                    case "FAMILY latency=hybrid": QueuePolicy = "Reflex + короткая очередь"; break;
+                    case "FAMILY latency=game": QueuePolicy = Ui.T("Game queue", "Очередь игры"); break;
+                    case "FAMILY latency=reflex": QueuePolicy = Ui.T("Reflex requested", "Запрос Reflex"); break;
+                    case "FAMILY latency=short": QueuePolicy = Ui.T("Short queue", "Короткая очередь"); break;
+                    case "FAMILY latency=hybrid": QueuePolicy = Ui.T("Reflex + short queue", "Reflex + короткая очередь"); break;
                 }
                 if (message.StartsWith("FAMILY UE viewport",StringComparison.Ordinal)) familyConfirmed = true;
                 if ((message == "READY" && !familyConfirmed) || message == "WINDOW" || message == "UE EYES") {
-                    Stop("Хост не подтвердил общую сцену Direct. Закройте игру и проверьте версию сборки.");
+                    Stop(Ui.T("The host did not confirm Family Direct. Close the game and check the build version.", "Хост не подтвердил общую сцену Direct. Закройте игру и проверьте версию сборки."));
                     return;
                 }
             }
@@ -641,13 +658,13 @@ namespace RCVR {
             } else if (message.StartsWith("RUNTIME ", StringComparison.Ordinal)) {
                 Runtime = message.Substring(8);
             } else if (message == "WAITING") {
-                Status = ScreenTest ? "Подготовка двух камер…" : "Наденьте шлем и подключитесь к OpenXR.";
+                Status = ScreenTest ? Ui.T("Preparing both cameras…", "Подготовка двух камер…") : Ui.T("Put on your headset and connect to OpenXR.", "Наденьте шлем и подключитесь к OpenXR.");
                 ClearMetrics();
                 ViewMode = Surface = OutputEye = null;
                 Progress();
             } else if (message == "READY" && !Ready) {
                 Ready = true;
-                if (Game == null) { Status = "Проверка рук запущена."; return; }
+                if (Game == null) { Status = Ui.T("Hand tracking test started.", "Проверка рук запущена."); return; }
                 LaunchGame(openGame);
                 Progress();
             } else if (OneClick && (Eye == 0 || Eye == 110 || Eye == FullXRRequest || Eye == DetailRequest) &&
@@ -709,9 +726,9 @@ namespace RCVR {
                 // A MOTION rate belongs to this STATS interval only. When the host
                 // falls back to another path, never carry forward an old estimate.
                 Prep = Gpu = GeneratedFps = null;
-                if (Game == null) Status = xr == "0" ? "Проверьте подключение и положение шлема."
-                    : "Двигайте руками в поле зрения шлема.";
-                else if (Captured) Status = !ScreenTest && xr == "0" ? "Проверьте шлем и разверните окно игры."
+                if (Game == null) Status = xr == "0" ? Ui.T("Check your headset connection and position.", "Проверьте подключение и положение шлема.")
+                    : Ui.T("Move your hands into view.", "Двигайте руками в поле зрения шлема.");
+                else if (Captured) Status = !ScreenTest && xr == "0" ? Ui.T("Check your headset and restore the game window.", "Проверьте шлем и разверните окно игры.")
                     : CaptureStatus();
             }
         }
@@ -773,9 +790,9 @@ namespace RCVR {
                     var state=new ProviderStatus(info.WorkingDirectory,Game.Key,Vendor);
                     if (state.Ready && !Scale80 && ProviderStatus.Geometry(graphics)) {
                         env[ProviderStatus.Flag]=Vendor;
-                        VendorState="Ожидание";
+                        VendorState=Ui.T("Waiting", "Ожидание");
                     } else {
-                        VendorState="Недоступно"; VendorFallback=true;
+                        VendorState=Ui.T("Unavailable", "Недоступно"); VendorFallback=true;
                     }
                 }
                 env[FamilyFlag] = "1";
@@ -799,7 +816,7 @@ namespace RCVR {
             var process = new Process();
             process.StartInfo = HostStartInfo(files.Host, files.Loader);
             try {
-                if (!process.Start()) throw new InvalidOperationException("Не удалось запустить RCVR-Host.exe.");
+                if (!process.Start()) throw new InvalidOperationException(Ui.T("Could not start RCVR-Host.exe.", "Не удалось запустить RCVR-Host.exe."));
             } catch { process.Dispose(); throw; }
             // Drain the pipe before reporting exit. A quick ERROR followed by exit must stay visible.
             ThreadPool.QueueUserWorkItem(delegate(object ignored) {
@@ -847,6 +864,8 @@ namespace RCVR {
             Faint = Rgb(0x8B9FAB), Edge = Rgb(0x32424C), Warning = Rgb(0xFFC085);
         readonly ActionButton[] tabs = new ActionButton[2];
         readonly ActionButton[] renderers = new ActionButton[2];
+        readonly ActionButton[] languages = new ActionButton[2];
+        readonly List<Action> localize = new List<Action>();
         readonly List<Action> directTiles = new List<Action>();
         readonly ActionButton stereo, desktopTest, theater, room, monitor, end, refresh, setup, quality, lighting, shadows, wrist, motion, effects;
         readonly ActionButton graphicsButton;
@@ -863,7 +882,8 @@ namespace RCVR {
         readonly bool[] gameScale = new bool[2];
         int wristAngle;
         readonly int[] sizes = GraphicsPreferences.Eyes;
-        readonly string[] tiers = { "Плавность", "Баланс", "Чёткость", "Ультра", "Супер", Session.AutoXR, Session.FullXR, Session.NeuralXR, Session.DetailXR };
+        string[] tiers;
+        void UpdateTiers() { tiers = new[] { Ui.T("Smooth", "Плавность"), Ui.T("Balanced", "Баланс"), Ui.T("Sharp", "Чёткость"), Ui.T("Ultra", "Ультра"), Ui.T("Super", "Супер"), Session.AutoXR, Session.FullXR, Session.NeuralXR, Session.DetailXR }; }
         readonly string[] surfaces = { null, "3072 × 1728", "3648 × 2052", "4224 × 2376", "5120 × 2880", null, null, null, null };
         readonly System.Windows.Forms.Timer startup = new System.Windows.Forms.Timer { Interval=800 };
         int tier = 5; // Auto XR. One step to full runtime resolution.
@@ -878,7 +898,7 @@ namespace RCVR {
         float scale;
         bool closing, hasWarning, preview, adapterPresent, setupBusy, pendingPaint;
         Game.Setup setupPlan;
-        const string ReinstallHint = "Скрипты адаптера и комплекта не совпадают. Для Direct снимите адаптер и установите его заново из актуального комплекта.";
+        internal static string ReinstallHint { get { return Ui.T("The installed scripts do not match this build. Remove the adapter and reinstall it from this launcher to use Direct.", "Скрипты адаптера и комплекта не совпадают. Для Direct снимите адаптер и установите его заново из актуального комплекта."); } }
         string note, vrIssue, familyIssue;
         Game Chosen { get { return files.Games[selected]; } }
         static Color Rgb(int n) { return Color.FromArgb(255, (n >> 16) & 255, (n >> 8) & 255, n & 255); }
@@ -901,39 +921,61 @@ namespace RCVR {
             AutoScaleMode = AutoScaleMode.None;
             BackColor = Canvas; ForeColor = Bright;
             DoubleBuffered = true;
+            OnLanguage(UpdateTiers);
+            for (int i=0; i<languages.Length; ++i) {
+                bool ru=i==1;
+                var button=languages[i]=Add(ru ? "RU" : "EN", () => SwitchLanguage(ru));
+                button.Name=ru ? "languageRU" : "languageEN";
+                button.AccessibleRole=AccessibleRole.RadioButton;
+                string language=ru ? "Русский" : "English";
+                tip.SetToolTip(button,language);
+                button.Draw=g => {
+                    bool current=Ui.Russian==ru;
+                    g.Clear(current ? Rgb(0x1C3938) : button.Hover ? Raised : Panel);
+                    Caption(g,button.Text,0,0,42,39,14,current ? Accent : Mid,true,1);
+                    if (current) Fill(g,Accent,0,37,42,3);
+                };
+                OnLanguage(delegate {
+                    button.AccessibleName=language+(Ui.Russian==ru ? Ui.T(", selected",", выбрано") : "");
+                });
+            }
             tabs[0] = Add(files.Games[0].Name, () => SelectGame(0));
             tabs[1] = Add(files.Games[1].Name, () => SelectGame(1));
-            renderers[0] = Add("Direct · две камеры", () => SwitchRenderer(false));
-            renderers[1] = Add("Family · общая сцена", () => SwitchRenderer(true));
+            renderers[0] = LocalButton(() => Ui.T("Direct · Two cameras", "Direct · две камеры"), () => SwitchRenderer(false));
+            renderers[1] = LocalButton(() => Ui.T("Family · Shared scene", "Family · общая сцена"), () => SwitchRenderer(true));
             for(int i=0;i<renderers.Length;i++){
                 int index=i;
                 var button=renderers[i];
                 button.Name=i==0?"rendererDirect":"rendererFamily";
                 button.AccessibleRole=AccessibleRole.RadioButton;
                 button.Draw=g=>DrawRenderer(g,index);
-                button.AccessibleDescription=i==0 ?
-                    "Основной режим для обеих игр. Две камеры Unreal Engine." :
-                    "Общий стереорендер Unreal Engine. Перед сменой режима закройте игру.";
-                tip.SetToolTip(button,button.AccessibleDescription);
+                OnLanguage(delegate {
+                    button.AccessibleDescription=index==0 ?
+                        Ui.T("Default mode for both games. Uses two Unreal Engine cameras.", "Основной режим для обеих игр. Две камеры Unreal Engine.") :
+                        Ui.T("Both eyes share an Unreal Engine scene. Close the game before switching modes.", "Общий стереорендер Unreal Engine. Перед сменой режима закройте игру.");
+                    tip.SetToolTip(button,button.AccessibleDescription);
+                });
             }
             startup.Tick += delegate { WatchStartup(); };
             waitForExit.Tick += delegate { CheckFamilyExit(); };
-            stereo = Add(family ? "Запустить VR · общая сцена" : "Запустить в VR", () => Begin(Chosen, true));
-            desktopTest = Add("Тест без шлема", () => Begin(Chosen, true, true));
-            theater = Add("Экран в шлеме · 2D", () => Begin(Chosen));
-            room = Add("Проверка рук · 3D", () => Begin(null));
-            wrist = Add("Наклон кистей", NextWrist);
-            wrist.AccessibleDescription = "Нажимайте для смены угла обеих кистей от −60° до −20° с шагом 5°.\n" +
-                "Если пальцы смотрят вверх, уменьшите угол. Если вниз, увеличьте.\n" +
-                "По умолчанию −40°. Проверить угол можно в «Проверке рук» без запуска игры.";
-            tip.SetToolTip(wrist, wrist.AccessibleDescription);
+            stereo = Add(family ? Ui.T("Launch VR · Shared scene", "Запустить VR · общая сцена") : Ui.T("Launch in VR", "Запустить в VR"), () => Begin(Chosen, true));
+            desktopTest = LocalButton(() => Ui.T("Desktop test", "Тест без шлема"), () => Begin(Chosen, true, true));
+            theater = LocalButton(() => Ui.T("Virtual screen · 2D", "Экран в шлеме · 2D"), () => Begin(Chosen));
+            room = LocalButton(() => Ui.T("Hand test · 3D", "Проверка рук · 3D"), () => Begin(null));
+            wrist = LocalButton(() => Ui.T("Wrist angle", "Наклон кистей"), NextWrist);
+            OnLanguage(delegate {
+                wrist.AccessibleDescription = Ui.T("Click to adjust both wrists from −60° to −20° in 5° steps.\n", "Нажимайте для смены угла обеих кистей от −60° до −20° с шагом 5°.\n") +
+                    Ui.T("If your fingers point up, decrease the angle. If they point down, increase it.\n", "Если пальцы смотрят вверх, уменьшите угол. Если вниз, увеличьте.\n") +
+                    Ui.T("Default is −40°. Use Hand test to check the angle without starting the game.", "По умолчанию −40°. Проверить угол можно в «Проверке рук» без запуска игры.");
+                tip.SetToolTip(wrist, wrist.AccessibleDescription);
+            });
             WristHint();
-            monitor = Add("Запуск на мониторе", MonitorOnly);
-            end = Add("Завершить VR", () => { if (session != null) { session.Stop(null); Sync(); } });
-            refresh = Add("Обновить", Reload);
-            graphicsButton = Add("Графика VR", EditGraphics);
+            monitor = LocalButton(() => Ui.T("Play on monitor", "Запуск на мониторе"), MonitorOnly);
+            end = LocalButton(() => Ui.T("End VR", "Завершить VR"), () => { if (session != null) { session.Stop(null); Sync(); } });
+            refresh = LocalButton(() => Ui.T("Refresh", "Обновить"), Reload);
+            graphicsButton = LocalButton(() => Ui.T("VR graphics", "Графика VR"), EditGraphics);
             graphicsButton.Name = "graphics";
-            tip.SetToolTip(graphicsButton, "Настройки стерео для выбранной игры. Действуют при следующем запуске VR.");
+            OnLanguage(() => tip.SetToolTip(graphicsButton, Ui.T("Stereo settings for the selected game. Changes apply at the next VR launch.", "Настройки стерео для выбранной игры. Действуют при следующем запуске VR.")));
             graphicsButton.Draw = g => {
                 g.Clear(graphicsButton.Hover ? Raised : Panel);
                 for (int i=0; i<3; ++i) {
@@ -941,37 +983,37 @@ namespace RCVR {
                     Stroke(g,Accent,1.7f,17,y,35,y);
                     using (var dot = new SolidBrush(Accent)) g.FillEllipse(dot,Rect(i==1 ? 27 : 19,y-3,6,6));
                 }
-                Caption(g, graphicsButton.Text, 48, 0, 100, 40, 15, Accent, true);
+                Caption(g, graphicsButton.Text, 45, 0, 95, 40, 15, Accent, true);
             };
-            setup = Add("Установить адаптер", ChangeAdapter);
-            quality = Add("Качество стерео", () => { if (familyRequested) EditGraphics(); else NextQuality(); });
+            setup = Add(Ui.T("Install adapter", "Установить адаптер"), ChangeAdapter);
+            quality = LocalButton(() => Ui.T("Stereo quality", "Качество стерео"), () => { if (familyRequested) EditGraphics(); else NextQuality(); });
             QualityHint();
             quality.Draw = g => {
                 g.Clear(quality.Hover ? Raised : Panel);
-                Caption(g, "НА ГЛАЗ  ·  " + tiers[tier], 10, 3, 143, 20, 12, Mid, true);
-                string size = sizes[tier] == 0 ? "По шлему" :
-                    sizes[tier] == 110 ? "Нейродеталь" :
-                    sizes[tier] == Session.DetailRequest ? "Тест · до 3072" :
-                    sizes[tier] == Session.FullXRRequest ? "До 2560 пикс." : sizes[tier] + " × " + sizes[tier];
+                Caption(g, Ui.T("PER EYE  ·  ", "НА ГЛАЗ  ·  ") + tiers[tier], 10, 3, 143, 20, 12, Mid, true);
+                string size = sizes[tier] == 0 ? Ui.T("Headset", "По шлему") :
+                    sizes[tier] == 110 ? Ui.T("Neural detail", "Нейродеталь") :
+                    sizes[tier] == Session.DetailRequest ? Ui.T("Test · up to 3072", "Тест · до 3072") :
+                    sizes[tier] == Session.FullXRRequest ? Ui.T("Up to 2560 px", "До 2560 пикс.") : sizes[tier] + " × " + sizes[tier];
                 Caption(g, size + "   ›", 10, 22, 143, 25, 16, Accent, true);
             };
-            motion = Add("Генерация пар", () => { synthesize = !synthesize; motion.Invalidate(); SaveQuick(); });
+            motion = LocalButton(() => Ui.T("Frame prediction", "Генерация пар"), () => { synthesize = !synthesize; motion.Invalidate(); SaveQuick(); });
             {
                 // Family reuses the space of the Direct quick controls.
-                cinematic = FamilyOption("cinematic", "Киноэффекты", "камеры",
-                    "Оставить исходные настройки зерна, размытия в движении и хроматических аберраций игры");
+                cinematic = FamilyOption("cinematic", () => Ui.T("Camera", "Киноэффекты"), () => Ui.T("effects", "камеры"),
+                    () => Ui.T("Keep the game's film grain, motion blur and chromatic aberration settings.", "Оставить исходные настройки зерна, размытия в движении и хроматических аберраций игры"));
                 cinematic.Checked = Preference.Read(cinematicPath) == "1";
                 cinematic.CheckedChanged += delegate {
                     if (loadingGraphics) return;
                     if (settingsDir!=null) { SaveQuick(); return; }
                     if (!Preference.Save(cinematicPath, cinematic.Checked ? 1 : 0)) {
-                        note = "Не удалось сохранить выбор киноэффектов. Настройка действует до закрытия лаунчера.";
+                        note = Ui.T("Could not save camera effects. This choice lasts until you close the launcher.", "Не удалось сохранить выбор киноэффектов. Настройка действует до закрытия лаунчера.");
                         Invalidate();
                     }
                 };
-                scale80 = FamilyOption("scale80", "Масштаб UE", "80%",
-                    "Игра рисует 80% ширины и высоты и восстанавливает размер через TAAU.\n" +
-                    "Возможна потеря мелких деталей. Не действует при DLSS и других несовместимых режимах");
+                scale80 = FamilyOption("scale80", () => Ui.T("UE scale", "Масштаб UE"), () => "80%",
+                    () => Ui.T("Renders at 80% width and height, then upscales with TAAU.\n", "Игра рисует 80% ширины и высоты и восстанавливает размер через TAAU.\n") +
+                    Ui.T("Fine detail may be lost. Inactive with DLSS and other incompatible modes.", "Возможна потеря мелких деталей. Не действует при DLSS и других несовместимых режимах"));
                 Func<Game,string> scalePath = game => scalePrefix == null ? null : scalePrefix + game.Key + ".txt";
                 for (int i=0; i<files.Games.Length; ++i) gameScale[i] = Preference.Read(scalePath(files.Games[i])) == "80";
                 scale80.CheckedChanged += delegate {
@@ -980,44 +1022,48 @@ namespace RCVR {
                     gameScale[selected] = scale80.Checked;
                     if (settingsDir!=null) { SaveQuick(); return; }
                     if (!Preference.Save(scalePath(Chosen), scale80.Checked ? 80 : 0)) {
-                        note = "Не удалось сохранить масштаб UE. Настройка действует до закрытия лаунчера.";
+                        note = Ui.T("Could not save UE scale. This choice lasts until you close the launcher.", "Не удалось сохранить масштаб UE. Настройка действует до закрытия лаунчера.");
                         Invalidate();
                     }
                 };
             }
-            effects = Add("Эффекты VR", () => { fullFX = !fullFX; effects.Invalidate(); SaveQuick(); });
-            tip.SetToolTip(motion, "Эксперимент. Если свежая пара опаздывает, прогнозирует движение для каждого глаза.\nМожет давать шлейфы. Не ускоряет физику игры.");
-            tip.SetToolTip(effects, "Полные эффекты возвращают блики и свечение сцены, ускоряют обновление света и частиц.\nРежим экономии уменьшает нагрузку на видеокарту.");
+            effects = LocalButton(() => Ui.T("VR effects", "Эффекты VR"), () => { fullFX = !fullFX; effects.Invalidate(); SaveQuick(); });
+            OnLanguage(() => tip.SetToolTip(motion, Ui.T("Experimental. Predicts motion per eye if a new stereo pair is late.\nMay cause ghosting. Game physics run at the original rate.", "Эксперимент. Если свежая пара опаздывает, прогнозирует движение для каждого глаза.\nМожет давать шлейфы. Не ускоряет физику игры.")));
+            OnLanguage(() => tip.SetToolTip(effects, Ui.T("Full effects restore lens flares and bloom and update lighting and particles more often.\nEconomy reduces GPU load.", "Полные эффекты возвращают блики и свечение сцены, ускоряют обновление света и частиц.\nРежим экономии уменьшает нагрузку на видеокарту.")));
             motion.Draw = g => {
                 g.Clear(motion.Hover ? Raised : Panel);
-                Caption(g, "Генерация пар", 4, 9, 154, 25, 15, Bright, true, 1);
-                Caption(g, synthesize ? "Тест · вкл" : "Тест · выкл", 4, 36, 154, 25, 15, Accent, true, 1);
+                Caption(g, Ui.T("Frame prediction", "Генерация пар"), 4, 9, 154, 25, 15, Bright, true, 1);
+                Caption(g, synthesize ? Ui.T("Test · On", "Тест · вкл") : Ui.T("Test · Off", "Тест · выкл"), 4, 36, 154, 25, 15, Accent, true, 1);
             };
             effects.Draw = g => {
                 g.Clear(effects.Hover ? Raised : Panel);
-                Caption(g, "Эффекты VR", 4, 9, 154, 25, 15, Bright, true, 1);
-                Caption(g, fullFX ? "Полные" : "Экономия", 4, 36, 154, 25, 15, Accent, true, 1);
+                Caption(g, Ui.T("VR effects", "Эффекты VR"), 4, 9, 154, 25, 15, Bright, true, 1);
+                Caption(g, fullFX ? Ui.T("Full", "Полные") : Ui.T("Economy", "Экономия"), 4, 36, 154, 25, 15, Accent, true, 1);
             };
-            shadows = Add("Тени", () => { if (familyRequested) EditGraphics(); else { SetShadows(!fastShadows); SaveQuick(); } });
-            shadows.AccessibleDescription = "В VR быстрые тени повышают детализацию локальных теней.\n" +
-                "Если появятся полосы, выберите «Стабильные». Обычные карты теней требуют больше ресурсов.";
-            tip.SetToolTip(shadows, shadows.AccessibleDescription);
+            shadows = LocalButton(() => Ui.T("Shadows", "Тени"), () => { if (familyRequested) EditGraphics(); else { SetShadows(!fastShadows); SaveQuick(); } });
+            OnLanguage(delegate {
+                shadows.AccessibleDescription = Ui.T("Fast shadows increase local shadow detail in VR.\n", "В VR быстрые тени повышают детализацию локальных теней.\n") +
+                    Ui.T("Choose Stable if you see banding. Conventional shadow maps need more GPU resources.", "Если появятся полосы, выберите «Стабильные». Обычные карты теней требуют больше ресурсов.");
+                tip.SetToolTip(shadows, shadows.AccessibleDescription);
+            });
             SetShadows(false);
             shadows.Draw = g => {
                 g.Clear(shadows.Hover ? Raised : Panel);
-                Caption(g, "ТЕНИ", 10, 3, 118, 20, 12, Mid, true);
-                Caption(g, fastShadows ? "Быстрые" : "Стабильные", 10, 22, 107, 25, 15, Accent, true);
+                Caption(g, Ui.T("SHADOWS", "ТЕНИ"), 10, 3, 118, 20, 12, Mid, true);
+                Caption(g, fastShadows ? Ui.T("Fast", "Быстрые") : Ui.T("Stable", "Стабильные"), 10, 22, 107, 25, 15, Accent, true);
                 Caption(g, "›", 117, 22, 14, 25, 16, fastShadows ? Accent : Bright, true);
             };
-            lighting = Add("Облегчённый свет", () => { if (familyRequested) EditGraphics(); else { SetLighting(!liteLighting); SaveQuick(); } });
-            lighting.AccessibleDescription = "При запуске в VR отключает Lumen и отражения.\n" +
-                "Сохраняет разрешение каждого глаза, но может изменить яркость сцены.";
-            tip.SetToolTip(lighting, lighting.AccessibleDescription);
+            lighting = LocalButton(() => Ui.T("Lightweight lighting", "Облегчённый свет"), () => { if (familyRequested) EditGraphics(); else { SetLighting(!liteLighting); SaveQuick(); } });
+            OnLanguage(delegate {
+                lighting.AccessibleDescription = Ui.T("Disables Lumen and reflections when launching in VR.\n", "При запуске в VR отключает Lumen и отражения.\n") +
+                    Ui.T("Keeps the per-eye resolution. Scene brightness may change.", "Сохраняет разрешение каждого глаза, но может изменить яркость сцены.");
+                tip.SetToolTip(lighting, lighting.AccessibleDescription);
+            });
             SetLighting(false);
             lighting.Draw = g => {
                 g.Clear(lighting.Hover ? Raised : Panel);
-                Caption(g, "ЛЁГКИЙ СВЕТ", 10, 3, 126, 20, 12, Mid, true);
-                Caption(g, liteLighting ? "Без Lumen" : "Lumen",
+                Caption(g, Ui.T("LIGHTING", "ЛЁГКИЙ СВЕТ"), 10, 3, 126, 20, 12, Mid, true);
+                Caption(g, liteLighting ? Ui.T("No Lumen", "Без Lumen") : "Lumen",
                     10, 22, 88, 25, 15, liteLighting ? Accent : Bright, true);
                 Stroke(g, liteLighting ? Accent : Faint, 16, 108,34, 126,34);
                 using (var knob = new SolidBrush(liteLighting ? Ink : Canvas))
@@ -1043,37 +1089,33 @@ namespace RCVR {
                 }
             }
             stereo.Draw = g => DrawMode(g, stereo, 4, familyRequested ?
-                ((Current.Dense ? "Сцена +23%" : "XR 100%") +
-                    (Current.Mirror ? " · зеркало до " + Current.Rate + " FPS" : " · без зеркала")) :
-                adapterPresent ? "Steam и OpenXR запустятся вместе." : Game.AdapterHint);
+                ((Current.Dense ? Ui.T("Scene +23%", "Сцена +23%") : "XR 100%") +
+                    (Current.Mirror ? Ui.T(" · mirror up to ", " · зеркало до ") + Current.Rate + " FPS" : Ui.T(" · mirror off", " · без зеркала"))) :
+                adapterPresent ? Ui.T("Launch Steam and OpenXR together.", "Steam и OpenXR запустятся вместе.") : Game.AdapterHint);
             foreach(var quick in new[]{quality,shadows,lighting}) {
-                string title=quick.Text, description=quick.AccessibleDescription;
                 var draw=quick.Draw;
-                directTiles.Add(delegate {
-                    quick.Text=title;quick.Draw=draw;quick.AccessibleDescription=description;
-                    tip.SetToolTip(quick,description);
-                });
+                directTiles.Add(delegate { quick.Draw=draw; });
             }
             RenderMode();
             desktopTest.Draw = g => {
                 g.Clear(desktopTest.Enabled && desktopTest.Hover ? Raised : Panel);
                 Caption(g, desktopTest.Text, 0, 10, 162, 28, 16, desktopTest.Enabled ? Accent : Faint, true, 1);
-                Caption(g, "На мониторе", 0, 37, 162, 24, 14, desktopTest.Enabled ? Mid : Faint, false, 1);
+                Caption(g, Ui.T("On monitor", "На мониторе"), 0, 37, 162, 24, 14, desktopTest.Enabled ? Mid : Faint, false, 1);
             };
-            theater.Draw = g => DrawMode(g, theater, 0, "Большой экран. Клавиатура или геймпад.");
-            room.Draw = g => DrawMode(g, room, 1, "Проверьте положение кистей без запуска игры.");
+            theater.Draw = g => DrawMode(g, theater, 0, Ui.T("Large screen. Use a keyboard or gamepad.", "Большой экран. Клавиатура или геймпад."));
+            room.Draw = g => DrawMode(g, room, 1, Ui.T("Check your hands without starting the game.", "Проверьте положение кистей без запуска игры."));
             wrist.Draw = g => {
                 g.Clear(wrist.Hover ? Raised : Panel);
                 Caption(g, wrist.Text, 0, 10, 162, 28, 16, Bright, true, 1);
                 Caption(g, "−" + (-wristAngle) + "°   ›", 0, 37, 162, 24, 16, Accent, true, 1);
             };
-            monitor.Draw = g => DrawMode(g, monitor, 2, "Обычный запуск через Steam без шлема.");
+            monitor.Draw = g => DrawMode(g, monitor, 2, Ui.T("Launch via Steam without a headset.", "Обычный запуск через Steam без шлема."));
             end.Draw = g => DrawMode(g, end, 3, session != null && session.ScreenTest ?
-                "Вернуть обычную камеру и оставить игру открытой." : session != null && session.Game != null ?
-                "Окно игры останется открытым." : "Закрыть стереосцену и отключиться от OpenXR.");
+                Ui.T("Restore the normal camera and leave the game open.", "Вернуть обычную камеру и оставить игру открытой.") : session != null && session.Game != null ?
+                Ui.T("The game window will stay open.", "Окно игры останется открытым.") : Ui.T("Close the stereo scene and disconnect from OpenXR.", "Закрыть стереосцену и отключиться от OpenXR."));
             refresh.Draw = g => {
                 g.Clear(refresh.Hover && refresh.Enabled ? Raised : Panel);
-                Caption(g, refresh.Text, 0, 0, 112, 40, 14, refresh.Enabled ? Bright : Faint, true, 1);
+                Caption(g, refresh.Text, 0, 0, 90, 40, 14, refresh.Enabled ? Bright : Faint, true, 1);
             };
             foreach (Control c in Controls) { c.BackColor = Canvas; c.TabIndex = Controls.GetChildIndex(c); }
             using (Graphics g = CreateGraphics()) LayoutAt(g.DpiX / 96f);
@@ -1085,16 +1127,33 @@ namespace RCVR {
             if (profile.Vendor!=null && (!ProviderStatus.Geometry(profile) ||
                 !new ProviderStatus(AppDomain.CurrentDomain.BaseDirectory,key,profile.Vendor).Ready)) profile.Vendor=null;
         }
+        void OnLanguage(Action refreshText) {
+            localize.Add(refreshText);
+            refreshText();
+        }
+        internal void SwitchLanguage(bool russian) {
+            if (session!=null || setupBusy || closing || russian==Ui.Russian) return;
+            bool savedLanguage=Ui.Choose(settingsDir,russian);
+            note=savedLanguage ? null : Ui.T("Could not save the language. This choice lasts until you close the launcher.",
+                "Не удалось сохранить язык. Выбор действует до закрытия лаунчера.");
+            hasWarning=!savedLanguage;
+            vrIssue=files.VrIssue;
+            RenderMode();
+            LoadGraphics();
+            Sync();
+        }
         void RenderMode() {
-            stereo.Text=stereo.AccessibleName=familyRequested ? "Запустить VR · общая сцена" : "Запустить в VR";
-            tip.SetToolTip(stereo,familyRequested ? "Сначала закройте обе игры. Steam запустит выбранную игру в стерео." :
-                "Открыть выбранную игру в Steam и подключить шлем.");
+            foreach (var update in localize) update();
+            WristHint();
+            stereo.Text=stereo.AccessibleName=familyRequested ? Ui.T("Launch VR · Shared scene", "Запустить VR · общая сцена") : Ui.T("Launch in VR", "Запустить в VR");
+            tip.SetToolTip(stereo,familyRequested ? Ui.T("Close both games first. Steam will launch the selected game in stereo.", "Сначала закройте обе игры. Steam запустит выбранную игру в стерео.") :
+                Ui.T("Open the selected game in Steam and connect the headset.", "Открыть выбранную игру в Steam и подключить шлем."));
             for (int i=0;i<renderers.Length;++i)
-                renderers[i].AccessibleName=renderers[i].Text + (familyRequested==(i==1) ? ", выбрано" : "");
+                renderers[i].AccessibleName=renderers[i].Text + (familyRequested==(i==1) ? Ui.T(", selected", ", выбрано") : "");
             if (familyRequested) {
-                FamilyTile(quality,"ЧЁТКОСТЬ",() => GraphicsDialog.Details[Current.Detail]);
-                FamilyTile(shadows,"ОЧЕРЕДЬ",() => GraphicsDialog.Queues[Array.IndexOf(GraphicsPreferences.Policies,Current.Latency)]);
-                FamilyTile(lighting,"ГЕНЕРАЦИЯ",() => Current.Motion ? "RCVR · тест" : ProviderStatus.Name(Current.Vendor));
+                FamilyTile(quality,Ui.T("SHARPNESS", "ЧЁТКОСТЬ"),() => GraphicsDialog.Details[Current.Detail]);
+                FamilyTile(shadows,Ui.T("GPU QUEUE", "ОЧЕРЕДЬ"),() => GraphicsDialog.Queues[Array.IndexOf(GraphicsPreferences.Policies,Current.Latency)]);
+                FamilyTile(lighting,Ui.T("FRAME GEN", "ГЕНЕРАЦИЯ"),() => Current.Motion ? Ui.T("RCVR · Test", "RCVR · тест") : ProviderStatus.Name(Current.Vendor));
             } else foreach (var restore in directTiles) restore();
         }
         internal void SwitchRenderer(bool family) {
@@ -1105,7 +1164,7 @@ namespace RCVR {
         }
         void FamilyTile(ActionButton button, string heading, Func<string> value) {
             button.Text = button.AccessibleName = heading;
-            button.AccessibleDescription = "Открыть настройки графики VR";
+            button.AccessibleDescription = Ui.T("Open VR graphics settings", "Открыть настройки графики VR");
             button.Enabled = true;
             tip.SetToolTip(button,button.AccessibleDescription);
             button.Draw = g => {
@@ -1157,7 +1216,7 @@ namespace RCVR {
             saved[selected] = next;
             string path = GraphicsPreferences.FilePath(settingsDir,familyRequested,Chosen.Key);
             if (!next.Save(path,familyRequested)) {
-                note = "Не удалось записать профиль. Выбор действует до закрытия лаунчера.";
+                note = Ui.T("Could not save this profile. Settings will last until you close the launcher.", "Не удалось записать профиль. Выбор действует до закрытия лаунчера.");
                 hasWarning = true;
             } else Current.LegacyFamily=saved[selected].LegacyFamily=false;
             Invalidate();
@@ -1174,23 +1233,26 @@ namespace RCVR {
             LoadGraphics();
             StoreGraphics(editor.EditedDensity,editor.EditedLatency);
         }
-        CheckBox FamilyOption(string name, string title, string secondLine, string description) {
+        CheckBox FamilyOption(string name, Func<string> title, Func<string> secondLine, Func<string> description) {
             var box = new CheckBox {
-                Name = name, Text = title + " " + secondLine, AccessibleDescription = description,
+                Name = name,
                 Cursor = Cursors.Hand, FlatStyle = FlatStyle.Flat
             };
-            box.AccessibleName = box.Text;
+            OnLanguage(delegate {
+                box.AccessibleName=box.Text=title()+" "+secondLine();
+                box.AccessibleDescription=description();
+                tip.SetToolTip(box,box.AccessibleDescription);
+            });
             box.Paint += delegate(object sender, PaintEventArgs e) {
                 var g = e.Graphics;
                 g.Clear(box.ClientRectangle.Contains(box.PointToClient(Cursor.Position)) ? Raised : Panel);
-                Caption(g, title, 41, 12, 118, 24, 15, Bright, true);
-                Caption(g, secondLine, 41, 34, 118, 24, 15, Bright, true);
+                Caption(g, title(), 41, 12, 118, 24, 15, Bright, true);
+                Caption(g, secondLine(), 41, 34, 118, 24, 15, Bright, true);
                 Fill(g, box.Checked ? Accent : Mid, 12, 27, 19, 19);
                 if (box.Checked) Stroke(g, Ink, 2.4f, 16,36, 20,40, 27,32);
                 else Fill(g, Canvas, 14, 29, 15, 15);
                 if (box.Focused) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(box.ClientRectangle,-4,-4));
             };
-            tip.SetToolTip(box, description);
             Controls.Add(box);
             return box;
         }
@@ -1203,20 +1265,20 @@ namespace RCVR {
             wristAngle = wristAngle == -20 ? -60 : wristAngle + 5;
             WristHint();
             if (!Preference.Save(wristFile, wristAngle)) {
-                note = "Не удалось сохранить наклон кистей. Он действует до закрытия лаунчера.";
+                note = Ui.T("Could not save the wrist angle. It will last until you close the launcher.", "Не удалось сохранить наклон кистей. Он действует до закрытия лаунчера.");
                 Invalidate();
             }
         }
         internal void SetShadows(bool fast) {
             if (session != null) return;
             fastShadows = fast;
-            shadows.AccessibleName = shadows.Text + (fast ? ", быстрые" : ", стабильные");
+            shadows.AccessibleName = shadows.Text + (fast ? Ui.T(", fast", ", быстрые") : Ui.T(", stable", ", стабильные"));
             shadows.Invalidate();
         }
         internal void SetLighting(bool enabled) {
             if (session != null) return;
             liteLighting = enabled;
-            lighting.AccessibleName = lighting.Text + (enabled ? ", включён" : ", выключен");
+            lighting.AccessibleName = lighting.Text + (enabled ? Ui.T(", on", ", включён") : Ui.T(", off", ", выключен"));
             lighting.Invalidate();
         }
         internal void NextQuality() {
@@ -1228,21 +1290,26 @@ namespace RCVR {
         void QualityHint() {
             bool detail = sizes[tier] == Session.DetailRequest;
             bool full = sizes[tier] == Session.FullXRRequest || sizes[tier] == 110;
-            quality.AccessibleName = "Камера на глаз, " + tiers[tier] +
-                (full || detail || sizes[tier] == 0 ? ", по рекомендации шлема" : ", " + sizes[tier] + " на " + sizes[tier]);
-            string surface = detail ? "Direct · до 125% по каждой оси, до 8,7 млн пикселей на глаз.\n" +
-                "Экспериментальный режим. При выходе зарегистрированы ошибки NVIDIA 153.\n" +
-                "Рекомендуем XR 100%. Без Direct используется XR 100%." :
-                sizes[tier]==110 ? "Direct · до 110% по каждой оси, предел 2560. Локальная нейросеть восстанавливает детали.\nТребует больше ресурсов GPU. Без Direct используется XR 100%." :
-                full ? "Полный размер по рекомендации OpenXR, до 2560 пикселей по каждой оси.\n" +
-                "Большие кадры требуют больше видеопамяти и времени GPU. FPS может снизиться." :
-                sizes[tier] == 0 ? "По рекомендации OpenXR, до 3,69 млн пикселей на глаз." :
-                surfaces[tier] == null ? "Размер игрового окна сохраняется." :
-                "В уровне целевой размер окна на оба глаза " + surfaces[tier] + ".";
-            quality.AccessibleDescription = "Нажмите для смены разрешения каждой камеры.\n" + surface +
-                "\nПосле запуска внизу появятся фактические размеры камеры и выхода на глаз.";
+            quality.AccessibleName = Ui.T("Per-eye camera, ", "Камера на глаз, ") + tiers[tier] +
+                (full || detail || sizes[tier] == 0 ? Ui.T(", headset recommendation", ", по рекомендации шлема") : ", " + sizes[tier] + Ui.T(" by ", " на ") + sizes[tier]);
+            string surface = detail ? Ui.T("Direct · up to 125% on each axis, up to 8.7 million pixels per eye.\n", "Direct · до 125% по каждой оси, до 8,7 млн пикселей на глаз.\n") +
+                Ui.T("Experimental. NVIDIA error 153 has occurred on exit.\n", "Экспериментальный режим. При выходе зарегистрированы ошибки NVIDIA 153.\n") +
+                Ui.T("XR 100% is recommended and is used without Direct.", "Рекомендуем XR 100%. Без Direct используется XR 100%.") :
+                sizes[tier]==110 ? Ui.T("Direct · up to 110% per axis, capped at 2560. A local neural network restores detail.\nRequires more GPU power. Uses XR 100% without Direct.", "Direct · до 110% по каждой оси, предел 2560. Локальная нейросеть восстанавливает детали.\nТребует больше ресурсов GPU. Без Direct используется XR 100%.") :
+                full ? Ui.T("Full OpenXR recommendation, up to 2560 pixels on each axis.\n", "Полный размер по рекомендации OpenXR, до 2560 пикселей по каждой оси.\n") +
+                Ui.T("Larger frames use more VRAM and GPU time. FPS may drop.", "Большие кадры требуют больше видеопамяти и времени GPU. FPS может снизиться.") :
+                sizes[tier] == 0 ? Ui.T("OpenXR recommendation, up to 3.69 million pixels per eye.", "По рекомендации OpenXR, до 3,69 млн пикселей на глаз.") :
+                surfaces[tier] == null ? Ui.T("Keeps the current game window size.", "Размер игрового окна сохраняется.") :
+                Ui.T("Target window size for both eyes during gameplay ", "В уровне целевой размер окна на оба глаза ") + surfaces[tier] + ".";
+            quality.AccessibleDescription = Ui.T("Click to change each camera's resolution.\n", "Нажмите для смены разрешения каждой камеры.\n") + surface +
+                Ui.T("\nAfter launch, the actual camera and output sizes per eye appear below.", "\nПосле запуска внизу появятся фактические размеры камеры и выхода на глаз.");
             tip.SetToolTip(quality,quality.AccessibleDescription);
             quality.Invalidate();
+        }
+        ActionButton LocalButton(Func<string> title, Action run) {
+            var button=Add("",run);
+            OnLanguage(delegate { button.Text=button.AccessibleName=title(); });
+            return button;
         }
         ActionButton Add(string title, Action run) {
             var button = new ActionButton(title, run);
@@ -1268,8 +1335,10 @@ namespace RCVR {
             quality.Bounds = Rect(189, 558, 162, 51);
             shadows.Bounds = Rect(359, 558, 138, 51);
             lighting.Bounds = Rect(505, 558, 145, 51);
-            refresh.Bounds = Rect(538, 16, 112, 40);
-            graphicsButton.Bounds = Rect(374, 16, 154, 40);
+            languages[0].Bounds = Rect(312, 16, 42, 40);
+            languages[1].Bounds = Rect(355, 16, 42, 40);
+            graphicsButton.Bounds = Rect(407, 16, 143, 40);
+            refresh.Bounds = Rect(560, 16, 90, 40);
             Invalidate(true);
         }
         void FitScreen(float dpiScale) {
@@ -1297,7 +1366,7 @@ namespace RCVR {
             else if (familyRequested) scale80.Checked = gameScale[selected];
             note = null; hasWarning = false;
             if (remember && !Preference.Save(gameFile,selected)) {
-                note="Выбор игры действует до закрытия лаунчера.";hasWarning=true;
+                note=Ui.T("Game selection will last until you close the launcher.", "Выбор игры действует до закрытия лаунчера.");hasWarning=true;
             }
             Sync();
         }
@@ -1319,19 +1388,23 @@ namespace RCVR {
             bool familyLaunched=familyOwner!=null;
             if (idle && familyLaunched && !closing) waitForExit.Start();
             refresh.Visible = refresh.Enabled = idle;
+            foreach (var language in languages) {
+                language.Visible=idle;
+                language.Enabled=idle && !setupBusy;
+            }
             graphicsButton.Visible = idle;
             graphicsButton.Enabled = idle && !setupBusy;
             for (int i = 0; i < tabs.Length; i++) {
                 tabs[i].Enabled = idle && !setupBusy;
                 renderers[i].Visible=idle;
                 renderers[i].Enabled=idle && !setupBusy;
-                tip.SetToolTip(tabs[i], files.Games[i].FileName ?? "Игра не найдена в Steam.");
+                tip.SetToolTip(tabs[i], files.Games[i].FileName ?? Ui.T("Game not found in Steam.", "Игра не найдена в Steam."));
             }
             stereo.Visible = desktopTest.Visible = theater.Visible = monitor.Visible = room.Visible = idle;
             if (idle) {
                 setupPlan = Chosen.PlanSetup(AppDomain.CurrentDomain.BaseDirectory);
                 adapterPresent = setupPlan != Game.Setup.Install && setupPlan != Game.Setup.InstallBoth;
-                familyIssue = familyLaunched ? "Закройте игру, чтобы запустить другой сеанс. Лаунчер можно оставить открытым." :
+                familyIssue = familyLaunched ? Ui.T("Close the game before starting another session. You can leave the launcher open.", "Закройте игру, чтобы запустить другой сеанс. Лаунчер можно оставить открытым.") :
                     !familyRequested ? null :
                     !Chosen.HasDirect || !adapterPresent ? Game.FamilyDirect :
                     !File.Exists(Chosen.SteamExe) ? Game.FamilySteam : null;
@@ -1341,26 +1414,26 @@ namespace RCVR {
             cinematic.Visible = scale80.Visible = idle && familyRequested;
             setup.Visible = idle;
             setup.Enabled = Chosen.Installed && !setupBusy;
-            setup.AccessibleName = setup.Text = setupPlan == Game.Setup.AddDirect ? "Добавить Direct" :
-                adapterPresent ? "Снять адаптер" : "Установить адаптер";
-            tip.SetToolTip(setup, setupPlan == Game.Setup.AddDirect ? "Добавить RCVR Direct и локальный ReShade к установленному адаптеру." :
+            setup.AccessibleName = setup.Text = setupPlan == Game.Setup.AddDirect ? Ui.T("Add Direct", "Добавить Direct") :
+                adapterPresent ? Ui.T("Remove adapter", "Снять адаптер") : Ui.T("Install adapter", "Установить адаптер");
+            tip.SetToolTip(setup, setupPlan == Game.Setup.AddDirect ? Ui.T("Add RCVR Direct and local ReShade to the installed adapter.", "Добавить RCVR Direct и локальный ReShade к установленному адаптеру.") :
                 setupPlan == Game.Setup.Reinstall ? ReinstallHint :
-                setupPlan == Game.Setup.RemoveBoth ? "Сохранить копию и снять адаптер вместе с Direct и локальным ReShade." :
-                adapterPresent ? "Сохранить копию и снять адаптер выбранной игры." :
-                "Установить UE4SS 4.0.0 и две камеры только в выбранную игру.");
+                setupPlan == Game.Setup.RemoveBoth ? Ui.T("Back up and remove the adapter, Direct and local ReShade.", "Сохранить копию и снять адаптер вместе с Direct и локальным ReShade.") :
+                adapterPresent ? Ui.T("Back up and remove the selected game's adapter.", "Сохранить копию и снять адаптер выбранной игры.") :
+                Ui.T("Install UE4SS 4.0.0 and both cameras in the selected game only.", "Установить UE4SS 4.0.0 и две камеры только в выбранную игру."));
             stereo.Enabled = !familyLaunched && adapterPresent && vrIssue == null && familyIssue == null;
             desktopTest.Enabled = !familyLaunched && adapterPresent && File.Exists(files.Host);
             theater.Enabled = !familyLaunched && Chosen.Installed && vrIssue == null;
             monitor.Enabled = !familyLaunched && Chosen.Installed;
             room.Enabled = vrIssue == null;
             end.Visible = !idle; end.Enabled = !idle && !session.Stopping;
-            end.Text = end.AccessibleName = !idle && session.ScreenTest ? "Завершить" : "Завершить VR";
-            string detail = (files.Runtime ?? "Среда OpenXR не найдена") + Environment.NewLine +
-                            (files.Loader ?? "Загрузчик SteamVR не найден");
+            end.Text = end.AccessibleName = !idle && session.ScreenTest ? Ui.T("End test", "Завершить") : Ui.T("End VR", "Завершить VR");
+            string detail = (files.Runtime ?? Ui.T("OpenXR runtime not found", "Среда OpenXR не найдена")) + Environment.NewLine +
+                            (files.Loader ?? Ui.T("SteamVR loader not found", "Загрузчик SteamVR не найден"));
             if (note != null) detail = note + Environment.NewLine + detail;
             tip.SetToolTip(this, detail);
-            tip.SetToolTip(desktopTest, "Два ракурса на мониторе. Шлем не нужен.");
-            tip.SetToolTip(refresh, "Проверить установленные игры и OpenXR");
+            tip.SetToolTip(desktopTest, Ui.T("Two camera views on your monitor. No headset required.", "Два ракурса на мониторе. Шлем не нужен."));
+            tip.SetToolTip(refresh, Ui.T("Check installed games and OpenXR", "Проверить установленные игры и OpenXR"));
             Invalidate(true);
         }
         async void ChangeAdapter() {
@@ -1370,33 +1443,33 @@ namespace RCVR {
             string backup = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                          "RCVR", "Adapter backups");
             try {
-                if (target.Running()) throw new InvalidOperationException("Сначала закройте " + target.Name + ".");
+                if (target.Running()) throw new InvalidOperationException(Ui.T("First close ", "Сначала закройте ") + target.Name + ".");
                 Game.Setup plan = setupPlan;
-                const string changed = "Комплект или установка изменились. Проверьте обновлённое действие и повторите попытку.";
+                string changed = Ui.T("The installation or package changed. Review the updated action and try again.", "Комплект или установка изменились. Проверьте обновлённое действие и повторите попытку.");
                 if (target.PlanSetup(package) != plan) throw new InvalidOperationException(changed);
                 bool add = plan == Game.Setup.AddDirect;
                 bool remove = plan == Game.Setup.Remove || plan == Game.Setup.RemoveBoth || plan == Game.Setup.Reinstall;
                 bool direct = add || plan == Game.Setup.InstallBoth || plan == Game.Setup.RemoveBoth;
                 string text = add
-                    ? "Добавить Direct для " + target.Name + "?\n\nDirect передаёт изображение двух камер в OpenXR через DirectX 12. Установленные UE4SS и скрипты адаптера останутся на месте."
+                    ? Ui.T("Add Direct to ", "Добавить Direct для ") + target.Name + Ui.T("?\n\nDirect sends both camera views to OpenXR via DirectX 12. Existing UE4SS and adapter scripts will stay in place.", "?\n\nDirect передаёт изображение двух камер в OpenXR через DirectX 12. Установленные UE4SS и скрипты адаптера останутся на месте.")
                     : remove
-                    ? "Снять адаптер и UE4SS для " + target.Name + "?\n\nКопия будет сохранена в\n" + backup
-                    : "Установить UE4SS 4.0.0 и экспериментальный мод двух камер для " + target.Name +
-                      "?\n\nUE4SS будет загружаться и при обычном запуске игры. Возможны сбои. " +
-                      "Отключите автозапуск UEVR. После проверки можно снять адаптер здесь.";
+                    ? Ui.T("Remove the adapter and UE4SS from ", "Снять адаптер и UE4SS для ") + target.Name + Ui.T("?\n\nA backup will be saved in\n", "?\n\nКопия будет сохранена в\n") + backup
+                    : Ui.T("Install UE4SS 4.0.0 and the experimental stereo adapter for ", "Установить UE4SS 4.0.0 и экспериментальный мод двух камер для ") + target.Name +
+                      Ui.T("?\n\nUE4SS also loads when playing on a monitor. Crashes are possible. ", "?\n\nUE4SS будет загружаться и при обычном запуске игры. Возможны сбои. ") +
+                      Ui.T("Disable UEVR auto-injection. You can remove the adapter here after testing.", "Отключите автозапуск UEVR. После проверки можно снять адаптер здесь.");
                 if (plan == Game.Setup.Reinstall) text = ReinstallHint + "\n\n" + text;
                 if (direct) text += remove
-                    ? "\n\nТакже будут сняты RCVR Direct и локальный ReShade."
-                    : "\n\nRCVR Direct и ReShade 6.9.1 с поддержкой дополнений будут установлены только в эту игру и загружаться при каждом её запуске, включая обычный режим. При отдельном аппаратном тесте DX12 ранее завис компьютер. Возможен сбой игры или драйвера.";
-                else if (!remove) text += "\n\nРежим захвата окна. Для прямой передачи нужен ReShade_Setup_6.9.1_Addon.exe рядом с лаунчером.";
-                if (add) text += "\n\nКнопка «Снять адаптер» затем удалит и базовый адаптер, и Direct.";
-                text += "\n\nПапка игры\n" + Path.GetDirectoryName(target.FileName) + "\n\nИгра не запустится автоматически.";
+                    ? Ui.T("\n\nRCVR Direct and local ReShade will also be removed.", "\n\nТакже будут сняты RCVR Direct и локальный ReShade.")
+                    : Ui.T("\n\nRCVR Direct and ReShade 6.9.1 with add-on support will be installed only for this game and will load on every launch, including desktop mode. A previous standalone DX12 hardware test froze the PC. The game or graphics driver could crash.", "\n\nRCVR Direct и ReShade 6.9.1 с поддержкой дополнений будут установлены только в эту игру и загружаться при каждом её запуске, включая обычный режим. При отдельном аппаратном тесте DX12 ранее завис компьютер. Возможен сбой игры или драйвера.");
+                else if (!remove) text += Ui.T("\n\nWindow capture mode. For Direct, place ReShade_Setup_6.9.1_Addon.exe next to the launcher.", "\n\nРежим захвата окна. Для прямой передачи нужен ReShade_Setup_6.9.1_Addon.exe рядом с лаунчером.");
+                if (add) text += Ui.T("\n\nRemove adapter will remove both the base adapter and Direct.", "\n\nКнопка «Снять адаптер» затем удалит и базовый адаптер, и Direct.");
+                text += Ui.T("\n\nGame folder\n", "\n\nПапка игры\n") + Path.GetDirectoryName(target.FileName) + Ui.T("\n\nThe game will not start automatically.", "\n\nИгра не запустится автоматически.");
                 if (MessageBox.Show(this, text, target.Name, MessageBoxButtons.YesNo,
                         direct && !remove ? MessageBoxIcon.Warning : MessageBoxIcon.Question,
                         MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 setupBusy = true; Enabled = false; UseWaitCursor = true;
-                note = add ? "Проверяем адаптер и добавляем Direct…" :
-                    remove ? "Сохраняем копию и снимаем адаптер…" : "Проверяем файлы и устанавливаем адаптер…";
+                note = add ? Ui.T("Checking the adapter and adding Direct…", "Проверяем адаптер и добавляем Direct…") :
+                    remove ? Ui.T("Backing up and removing the adapter…", "Сохраняем копию и снимаем адаптер…") : Ui.T("Checking files and installing the adapter…", "Проверяем файлы и устанавливаем адаптер…");
                 hasWarning = false; Invalidate(true);
                 await System.Threading.Tasks.Task.Run(() => {
                     if (target.PlanSetup(package) != plan) throw new InvalidOperationException(changed);
@@ -1416,12 +1489,12 @@ namespace RCVR {
                     }
                 });
                 if (target.HasAdapter == remove || (direct && DirectInstall.Present(target.FileName) == remove))
-                    throw new IOException("Проверьте комплект адаптера в папке игры.");
-                note = add ? "Direct добавлен. Подключите шлем и нажмите «Запустить в VR»." :
-                       remove ? "Адаптер снят. Копия в папке %LOCALAPPDATA%\\RCVR\\Adapter backups." :
-                                "Адаптер установлен. Подключите шлем и нажмите «Запустить в VR».";
+                    throw new IOException(Ui.T("Check the adapter files in the game folder.", "Проверьте комплект адаптера в папке игры."));
+                note = add ? Ui.T("Direct added. Connect your headset and select Launch in VR.", "Direct добавлен. Подключите шлем и нажмите «Запустить в VR».") :
+                       remove ? Ui.T("Adapter removed. Backup saved in %LOCALAPPDATA%\\RCVR\\Adapter backups.", "Адаптер снят. Копия в папке %LOCALAPPDATA%\\RCVR\\Adapter backups.") :
+                                Ui.T("Adapter installed. Connect your headset and select Launch in VR.", "Адаптер установлен. Подключите шлем и нажмите «Запустить в VR».");
             } catch (Exception ex) {
-                note = "Не удалось изменить адаптер. Подробности во всплывающей подсказке.\n" + ex.Message;
+                note = Ui.T("Could not update the adapter. Hover for details.\n", "Не удалось изменить адаптер. Подробности во всплывающей подсказке.\n") + ex.Message;
                 hasWarning = true;
                 MessageBox.Show(this, ex.Message, target.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             } finally {
@@ -1432,7 +1505,7 @@ namespace RCVR {
             if (session != null || !Chosen.Installed) return;
             try {
                 hasWarning = false;
-                note = Chosen.OpenSteam() ? "Запрос отправлен в Steam." : "Игра уже открыта.";
+                note = Chosen.OpenSteam() ? Ui.T("Launch request sent to Steam.", "Запрос отправлен в Steam.") : Ui.T("The game is already open.", "Игра уже открыта.");
             } catch (Exception ex) { hasWarning = true; note = ex.Message; }
             Sync();
         }
@@ -1500,9 +1573,9 @@ namespace RCVR {
             if (message == null) {
                 startup.Stop();
                 hasWarning = current.Error != null || (!current.Stopping && exit != 0);
-                note = current.Error ?? (hasWarning ? "Хост завершился с кодом " + exit + "." :
-                    current.Family ? "Сеанс завершён. Закройте игру перед следующим запуском." :
-                    current.ScreenTest ? "Тест камер завершён." : "Сеанс VR завершён.");
+                note = current.Error ?? (hasWarning ? Ui.T("The host exited with code ", "Хост завершился с кодом ") + exit + "." :
+                    current.Family ? Ui.T("Session ended. Close the game before launching again.", "Сеанс завершён. Закройте игру перед следующим запуском.") :
+                    current.ScreenTest ? Ui.T("Camera test ended.", "Тест камер завершён.") : Ui.T("VR session ended.", "Сеанс VR завершён."));
                 session.Dispose(); session = null; if (wristFile != null) { wristAngle = WristPitch.Read(wristFile); WristHint(); } Sync();
             } else {
                 current.Receive(message, () => current.Game.OpenSteam(current.Stereo,current.Family));
@@ -1516,26 +1589,26 @@ namespace RCVR {
         // Keep the full diagnostic available through the tooltip.
         static string ErrorHint(string raw) {
             if (raw.StartsWith("Family resolution") || raw.StartsWith("Family 16:9"))
-                return "Размер общей сцены не поддерживается. Проверьте разрешение в OpenXR.";
+                return Ui.T("Unsupported shared scene size. Check your OpenXR resolution.", "Размер общей сцены не поддерживается. Проверьте разрешение в OpenXR.");
             if (raw.StartsWith("Family requires")) return Game.FamilyDirect;
-            if (raw.StartsWith("UE stereo")) return "Нет стереопары Direct. Закройте игру и проверьте адаптер и Direct.";
+            if (raw.StartsWith("UE stereo")) return Ui.T("No stereo pair from Direct. Close the game and check the adapter and Direct.", "Нет стереопары Direct. Закройте игру и проверьте адаптер и Direct.");
             if (raw.StartsWith("Stereo module is not installed")) return Game.AdapterHint;
-            if (raw.StartsWith("Game camera adapter failed")) return "Ошибка адаптера камер. Подробности в UE4SS.log.";
-            if (raw.StartsWith("Cannot publish game pose")) return "Не удалось передать положение камер в игру.";
+            if (raw.StartsWith("Game camera adapter failed")) return Ui.T("Camera adapter error. See UE4SS.log for details.", "Ошибка адаптера камер. Подробности в UE4SS.log.");
+            if (raw.StartsWith("Cannot publish game pose")) return Ui.T("Could not send camera poses to the game.", "Не удалось передать положение камер в игру.");
             if (raw.IndexOf("stereo channel", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "Проверьте версию адаптера и доступ к frame.rcvr. См. README.txt.";
-            if (raw.StartsWith("Launch from RCVR.exe")) return "Запустите сеанс через RCVR.exe.";
-            if (raw.StartsWith("Game window not found")) return "Окно игры не найдено. Проверьте Steam и разверните игру.";
-            if (raw.StartsWith("Game window changed")) return "Окно игры изменилось. Запустите режим повторно.";
-            if (raw.StartsWith("Game image unavailable")) return "Нет кадров игры. Попробуйте оконный режим без рамки.";
+                return Ui.T("Check the adapter version and access to frame.rcvr. See README.txt.", "Проверьте версию адаптера и доступ к frame.rcvr. См. README.txt.");
+            if (raw.StartsWith("Launch from RCVR.exe")) return Ui.T("Start the session through RCVR.exe.", "Запустите сеанс через RCVR.exe.");
+            if (raw.StartsWith("Game window not found")) return Ui.T("Game window not found. Check Steam and restore the game window.", "Окно игры не найдено. Проверьте Steam и разверните игру.");
+            if (raw.StartsWith("Game window changed")) return Ui.T("Game window changed. Restart this mode.", "Окно игры изменилось. Запустите режим повторно.");
+            if (raw.StartsWith("Game image unavailable")) return Ui.T("No game frames. Try borderless windowed mode.", "Нет кадров игры. Попробуйте оконный режим без рамки.");
             if (raw.StartsWith("OpenXR runtime unavailable") || raw.StartsWith("OpenXR initialization"))
-                return "OpenXR недоступен. Проверьте подключение шлема и выбранную среду.";
-            if (raw.StartsWith("OpenXR session")) return "Не удалось открыть сеанс OpenXR. Проверьте шлем.";
-            if (raw.StartsWith("Cannot load OpenXR loader")) return "Не удалось загрузить OpenXR. Проверьте файлы SteamVR.";
+                return Ui.T("OpenXR unavailable. Check your headset connection and active runtime.", "OpenXR недоступен. Проверьте подключение шлема и выбранную среду.");
+            if (raw.StartsWith("OpenXR session")) return Ui.T("Could not open an OpenXR session. Check your headset.", "Не удалось открыть сеанс OpenXR. Проверьте шлем.");
+            if (raw.StartsWith("Cannot load OpenXR loader")) return Ui.T("Could not load OpenXR. Check the SteamVR files.", "Не удалось загрузить OpenXR. Проверьте файлы SteamVR.");
             if (raw.StartsWith("HMD") || raw.StartsWith("Headset not connected"))
-                return "Не найден шлем. Проверьте подключение к компьютеру.";
-            if (raw.StartsWith("Headset not ready")) return "Шлем не ответил за минуту. Наденьте его и повторите запуск.";
-            if (raw.StartsWith("Invalid game path")) return "Путь к игре изменился. Обновите список.";
+                return Ui.T("No headset found. Check the PC connection.", "Не найден шлем. Проверьте подключение к компьютеру.");
+            if (raw.StartsWith("Headset not ready")) return Ui.T("No headset response for one minute. Put it on and try again.", "Шлем не ответил за минуту. Наденьте его и повторите запуск.");
+            if (raw.StartsWith("Invalid game path")) return Ui.T("Game path changed. Refresh the list.", "Путь к игре изменился. Обновите список.");
             return raw;
         }
         internal Session NewSession(Game game, bool useStereo, bool screenTest) {
@@ -1662,88 +1735,88 @@ namespace RCVR {
             Stroke(g, Accent, 4, 35,41, 69,41);
             Stroke(g, Accent, 4, 42,49, 62,49);
             Caption(g, "RCVR Native", 87, 13, 158, 44, 25, Bright, true);
-            Caption(g, "•  "+Program.Version, 243, 19, 88, 38, 14, Mid, true);
-            if (!active) Caption(g,"РЕНДЕР VR",30,166,150,36,13,Mid,true);
+            Caption(g, "•  "+Program.Version, 242, 19, 68, 38, 14, Mid, true);
+            if (!active) Caption(g,Ui.T("VR RENDERER", "РЕНДЕР VR"),30,166,150,36,13,Mid,true);
             if (active) {
-                string status = preview ? "Пример сеанса" : session.Stopping ? "Завершение" :
-                    screenTest ? "Тест камер" : session.Ready ? "Сеанс VR" : "Подключение";
+                string status = preview ? Ui.T("Session preview", "Пример сеанса") : session.Stopping ? Ui.T("Ending session", "Завершение") :
+                    screenTest ? Ui.T("Camera test", "Тест камер") : session.Ready ? Ui.T("VR session", "Сеанс VR") : Ui.T("Connecting", "Подключение");
                 Caption(g,status,343,17,307,39,14,Accent,true,2);
             }
             Fill(g, Edge, 0, 70, W, 1);
-            Caption(g, "ИГРА В STEAM", 30, 79, 205, 26, 13, Mid, true);
-            Caption(g, Chosen.Installed ? "Установлена на " + Chosen.FileName.Substring(0, 2) : "Игра не найдена",
+            Caption(g, Ui.T("STEAM GAME", "ИГРА В STEAM"), 30, 79, 205, 26, 13, Mid, true);
+            Caption(g, Chosen.Installed ? Ui.T("Installed on ", "Установлена на ") + Chosen.FileName.Substring(0, 2) : Ui.T("Game not found", "Игра не найдена"),
                 355, 79, 295, 26, 13, Chosen.Installed ? Mid : Warning, false, 2);
             if (active) {
                 Caption(g, screenTest ? desktopTest.Text : session.Game == null ? room.Text : session.Stereo ?
-                    session.Game.Name + "   ·   " + tiers[tier] + (session.Family ? "   ·   Общая сцена" :
-                    session.LiteLighting ? "   ·   Без Lumen" : "") : theater.Text,
+                    session.Game.Name + "   ·   " + tiers[tier] + (session.Family ? Ui.T("   ·   Shared scene", "   ·   Общая сцена") :
+                    session.LiteLighting ? Ui.T("   ·   No Lumen", "   ·   Без Lumen") : "") : theater.Text,
                     30, 190, 620, 36, 22, Bright, true);
                 Caption(g, session.Status, 30, 232, 620, 27, 16, session.Error != null ? Warning : Mid);
             }
             if (screenTest) {
-                Caption(g, "Два ракурса на мониторе. Шлем не нужен.", 30, 292, 620, 31, 18, Accent, true);
-                Caption(g, "В меню может отображаться один ракурс. Загрузите игровой уровень.",
+                Caption(g, Ui.T("Two camera views on your monitor. No headset required.", "Два ракурса на мониторе. Шлем не нужен."), 30, 292, 620, 31, 18, Accent, true);
+                Caption(g, Ui.T("Menus may show a single view. Load a level to check stereo.", "В меню может отображаться один ракурс. Загрузите игровой уровень."),
                     30, 329, 620, 27, 15, Mid);
             } else if (active && session.OneClick && !session.Captured) {
-                Caption(g, "ИГРА В STEAM", 30, 285, 290, 22, 13, Mid, true);
-                Caption(g, session.WindowSeen ? "Окно найдено" : session.SteamSent ? "Запускается…" : "Ждём окно…",
+                Caption(g, Ui.T("STEAM GAME", "ИГРА В STEAM"), 30, 285, 290, 22, 13, Mid, true);
+                Caption(g, session.WindowSeen ? Ui.T("Window found", "Окно найдено") : session.SteamSent ? Ui.T("Launching…", "Запускается…") : Ui.T("Waiting for window…", "Ждём окно…"),
                     30, 312, 288, 33, 21, session.WindowSeen ? Accent : Bright, true);
-                Caption(g, "ШЛЕМ OPENXR", 340, 285, 284, 22, 13, Mid, true);
-                Caption(g, session.Ready ? "Подключён" : "Подключение…", 340, 312, 285, 33, 21,
+                Caption(g, Ui.T("OPENXR HEADSET", "ШЛЕМ OPENXR"), 340, 285, 284, 22, 13, Mid, true);
+                Caption(g, session.Ready ? Ui.T("Connected", "Подключён") : Ui.T("Connecting…", "Подключение…"), 340, 312, 285, 33, 21,
                     session.Ready ? Accent : Bright, true);
-                Caption(g, "От начала запуска   " + (int)session.Startup.Elapsed.TotalSeconds + " с",
+                Caption(g, Ui.T("Time since launch   ", "От начала запуска   ") + (int)session.Startup.Elapsed.TotalSeconds + Ui.T(" s", " с"),
                     30, 363, 620, 25, 14, Mid);
             } else if (active && session.OneClick && session.ViewMode == "STEREO") {
-                Caption(g,"НОВЫХ СТЕРЕОПАР/С",30,270,218,23,13,Mid,true);
+                Caption(g,Ui.T("NEW STEREO PAIRS/S", "НОВЫХ СТЕРЕОПАР/С"),30,270,218,23,13,Mid,true);
                 Caption(g,session.GameFps ?? "—",30,292,218,47,34,Accent,true);
-                Caption(g,"В OPENXR  ·  КАДРОВ/С",248,270,218,23,13,Mid,true);
+                Caption(g,Ui.T("OPENXR  ·  FPS", "В OPENXR  ·  КАДРОВ/С"),248,270,218,23,13,Mid,true);
                 Caption(g,session.XrFps ?? "—",248,292,218,47,34,Bright,true);
-                Caption(g,"ВОЗРАСТ ПОЗЫ  ·  P95",466,270,184,23,13,Mid,true);
+                Caption(g,Ui.T("POSE AGE  ·  P95", "ВОЗРАСТ ПОЗЫ  ·  P95"),466,270,184,23,13,Mid,true);
                 Caption(g,session.Age95 ?? "—",466,292,184,47,27,Bright,true);
-                Caption(g,"Интервал между новыми парами  ·  P95   " + (session.Interval95 ?? "—"),
+                Caption(g,Ui.T("Time between new pairs  ·  P95   ", "Интервал между новыми парами  ·  P95   ") + (session.Interval95 ?? "—"),
                     30,349,398,25,14,Mid);
                 if (session.StereoMotion)
-                    Caption(g,session.MotionUnavailable ? "Прогноз недоступен" : "Прогноз RCVR  ·  пар/с   " + (session.GeneratedFps ?? "—"),430,349,220,25,14,Accent,true,2);
+                    Caption(g,session.MotionUnavailable ? Ui.T("Prediction unavailable", "Прогноз недоступен") : Ui.T("RCVR prediction  ·  pairs/s   ", "Прогноз RCVR  ·  пар/с   ") + (session.GeneratedFps ?? "—"),430,349,220,25,14,Accent,true,2);
                 else if(session.Vendor!=null)
                     Caption(g,ProviderStatus.Name(session.Vendor)+" · "+session.VendorState,
                         408,349,242,25,14,session.VendorFallback?Warning:Accent,true,2);
                 if (session.Prep != null)
-                    Caption(g,"Хост VR  ·  P95     Подготовка кадра  " + session.Prep + "      GPU  " + session.Gpu,
+                    Caption(g,Ui.T("VR host  ·  P95     Frame prep  ", "Хост VR  ·  P95     Подготовка кадра  ") + session.Prep + "      GPU  " + session.Gpu,
                         30,376,620,25,14,Mid);
             } else if (active) {
-                Caption(g, "В OPENXR  ·  КАДРОВ/С", 30, 288, 284, 21, 13, Mid, true);
+                Caption(g, Ui.T("OPENXR  ·  FPS", "В OPENXR  ·  КАДРОВ/С"), 30, 288, 284, 21, 13, Mid, true);
                 Caption(g, session.XrFps ?? "—", 30, 309, 284, 47, 34, Accent, true);
                 if (session.OneClick) {
-                    Caption(g, "РЕЖИМ ИЗОБРАЖЕНИЯ",340,288,310,21,13,Mid,true);
-                    Caption(g, session.ViewMode=="MONO" ? "Моно" : "Подключение…",340,309,310,47,28,Bright,true);
+                    Caption(g, Ui.T("DISPLAY MODE", "РЕЖИМ ИЗОБРАЖЕНИЯ"),340,288,310,21,13,Mid,true);
+                    Caption(g, session.ViewMode=="MONO" ? Ui.T("Mono", "Моно") : Ui.T("Connecting…", "Подключение…"),340,309,310,47,28,Bright,true);
                 } else if (session.Game != null) {
-                    Caption(g, "ОКНО ИГРЫ  ·  НОВЫХ КАДРОВ/С", 340, 288, 310, 21, 13, Mid, true);
+                    Caption(g, Ui.T("GAME WINDOW  ·  NEW FPS", "ОКНО ИГРЫ  ·  НОВЫХ КАДРОВ/С"), 340, 288, 310, 21, 13, Mid, true);
                     Caption(g, session.GameFps ?? "—", 340, 309, 310, 47, 34, Accent, true);
                 }
                 if (session.Prep != null)
-                    Caption(g, "Хост VR  ·  P95     Подготовка кадра  " + session.Prep + "      GPU  " + session.Gpu,
+                    Caption(g, Ui.T("VR host  ·  P95     Frame prep  ", "Хост VR  ·  P95     Подготовка кадра  ") + session.Prep + "      GPU  " + session.Gpu,
                         30, 368, 620, 25, 14, Mid);
             }
             string warning = active ? session.Error : note ?? vrIssue;
-            const string menuHint = "Левый стик — курсор, правый — прокрутка. A — выбор, B — назад.";
+            string menuHint = Ui.T("Left stick moves the pointer. Right stick scrolls. A selects. B goes back.", "Левый стик — курсор, правый — прокрутка. A — выбор, B — назад.");
             string hint = menuHint;
             if (!active && (familyRequested || familyIssue!=null))
                 hint = familyIssue ?? (Current.LegacyFamily && !Current.Dense ?
-                    "Обновление Family · XR 100% без прогноза. Свой выбор сохраните в «Графика VR»." :
-                    Current.Dense ? "Включено +23%. Для обычной плотности откройте «Графика VR» → «XR 100%»." :
-                    "Для Family закройте обе игры. Рекомендуем 72 Гц и XR 100%.");
+                    Ui.T("Family now defaults to XR 100% without prediction. Save changes in VR graphics.", "Обновление Family · XR 100% без прогноза. Свой выбор сохраните в «Графика VR».") :
+                    Current.Dense ? Ui.T("+23% is on. For standard density, choose XR 100% in VR graphics.", "Включено +23%. Для обычной плотности откройте «Графика VR» → «XR 100%».") :
+                    Ui.T("Close both games for Family mode. We recommend 72 Hz and XR 100%.", "Для Family закройте обе игры. Рекомендуем 72 Гц и XR 100%."));
             if (active && session.Ready)
-                hint = session.Stereo ? (screenTest ? "На мониторе управляйте мышью и клавиатурой."
+                hint = session.Stereo ? (screenTest ? Ui.T("Use a mouse and keyboard on the monitor.", "На мониторе управляйте мышью и клавиатурой.")
                                                : session.ViewMode == "MONO" ? menuHint
-                                               : "Удерживайте оба стика нажатыми 0,8 с для возврата центра.")
-                     : session.Game != null ? "Удерживайте оба хвата 0,8 с, чтобы вернуть экран перед собой."
-                                             : "Удерживайте оба хвата 0,8 с, чтобы заново центрировать сцену.";
+                                               : Ui.T("Hold both stick clicks for 0.8 s to recenter.", "Удерживайте оба стика нажатыми 0,8 с для возврата центра."))
+                     : session.Game != null ? Ui.T("Hold both grips for 0.8 s to bring the screen in front of you.", "Удерживайте оба хвата 0,8 с, чтобы вернуть экран перед собой.")
+                                             : Ui.T("Hold both grips for 0.8 s to recenter the scene.", "Удерживайте оба хвата 0,8 с, чтобы заново центрировать сцену.");
             if (active && session.ViewMode == "STEREO" && session.Age95 != null)
-                hint = "Возраст позы измерен до новой стереопары, без учёта вывода в шлем.";
+                hint = Ui.T("Pose age ends at the new stereo pair and excludes headset display time.", "Возраст позы измерен до новой стереопары, без учёта вывода в шлем.");
             if (active && session.OneClick && !session.Captured)
-                hint = "Если Steam запросит вход или подтверждение запуска, откройте его окно.";
+                hint = Ui.T("If Steam asks you to sign in or confirm launch, open its window.", "Если Steam запросит вход или подтверждение запуска, откройте его окно.");
             if (active && session.NeedsFocus)
-                hint = "Чтобы вернуть управление, переключитесь в окно игры.";
+                hint = Ui.T("Switch to the game window to regain control.", "Чтобы вернуть управление, переключитесь в окно игры.");
             Caption(g, warning != null ? ErrorHint(warning) : hint,
                 30, 502, 620, 34, 14, hasWarning || (warning != null && note == null) ? Warning : Mid);
             Fill(g, Edge, 30, 544, 620, 1);
@@ -1751,24 +1824,28 @@ namespace RCVR {
             if (!active && runtime!=null && runtime.EndsWith(" (Bundled)", StringComparison.Ordinal))
                 runtime = runtime.Substring(0,runtime.Length-" (Bundled)".Length);
             int runtimeWidth = !active ? 151 : session.OneClick ? 198 : 250;
-            Caption(g, "СРЕДА OPENXR", 30, 558, runtimeWidth, 22, 12, Faint, true);
-            Caption(g, runtime ?? "Не найдена", 30, 578, runtimeWidth, 27,
+            Caption(g, Ui.T("OPENXR RUNTIME", "СРЕДА OPENXR"), 30, 558, runtimeWidth, 22, 12, Faint, true);
+            Caption(g, runtime ?? Ui.T("Not found", "Не найдена"), 30, 578, runtimeWidth, 27,
                 runtimeWidth < 250 ? 14 : 15, runtime != null ? Bright : Warning, true);
             if (active && session.OneClick) {
-                Caption(g, session.Family ? "ЦЕЛЬ XR" : "КАМЕРА", 238, 558, 122, 22, 12, Faint, true);
+                Caption(g, session.Family ? Ui.T("XR TARGET", "ЦЕЛЬ XR") : Ui.T("CAMERA", "КАМЕРА"), 238, 558, 122, 22, 12, Faint, true);
                 Caption(g, session.Camera, 238, 578, 122, 27, 15, Bright, true);
-                Caption(g, "ОКНО ИГРЫ", 372, 558, 143, 22, 12, Faint, true);
+                Caption(g, Ui.T("GAME WINDOW", "ОКНО ИГРЫ"), 372, 558, 143, 22, 12, Faint, true);
                 Caption(g, session.Surface ?? "—", 372, 578, 143, 27, 15, Bright, true);
-                Caption(g, "ВЫХОД НА ГЛАЗ", 523, 558, 127, 22, 12, Faint, true);
+                Caption(g, Ui.T("OUTPUT PER EYE", "ВЫХОД НА ГЛАЗ"), 523, 558, 127, 22, 12, Faint, true);
                 Caption(g, session.OutputEye ?? "—", 523, 578, 127, 27, 15, Accent, true);
             } else if (active) {
-                Caption(g, "ЗАГРУЗЧИК", 311, 558, 207, 22, 12, Faint, true);
-                Caption(g, files.Loader != null ? "SteamVR  ·  x64" : "Не найден", 311, 578, 202, 27, 15, Bright, true);
+                Caption(g, Ui.T("LOADER", "ЗАГРУЗЧИК"), 311, 558, 207, 22, 12, Faint, true);
+                Caption(g, files.Loader != null ? "SteamVR  ·  x64" : Ui.T("Not found", "Не найден"), 311, 578, 202, 27, 15, Bright, true);
             }
         }
         internal sealed class GraphicsDialog : Form {
-            internal static readonly string[] Details = { "Мягкая", "Стандарт", "Чёткая" };
-            internal static readonly string[] Queues = { "Авто", "Игра", "Короткая", "Гибрид", "Плавно" };
+            static readonly string[] DetailsEn = { "Soft", "Standard", "Sharp" };
+            static readonly string[] DetailsRu = { "Мягкая", "Стандарт", "Чёткая" };
+            internal static string[] Details { get { return Ui.Russian ? DetailsRu : DetailsEn; } }
+            static readonly string[] QueuesEn = { "Auto", "Game", "Short", "Hybrid", "Smooth" };
+            static readonly string[] QueuesRu = { "Авто", "Игра", "Короткая", "Гибрид", "Плавно" };
+            internal static string[] Queues { get { return Ui.Russian ? QueuesRu : QueuesEn; } }
             internal GraphicsPreferences Value { get; private set; }
             internal bool EditedDensity, EditedLatency;
             readonly bool family, rc;
@@ -1806,104 +1883,104 @@ namespace RCVR {
                 if (!CanUse(Value.Vendor=="amd" ? amd : nvidia) || !ProviderStatus.Valid(Value.Vendor) || Value.Motion)
                     Value.Vendor=null;
                 subtitle = game.Name + (shared ? "   ·   Family" : "   ·   Direct");
-                Text = "Графика VR   •   " + game.Name;
+                Text = Ui.T("VR graphics   •   ", "Графика VR   •   ") + game.Name;
                 FormBorderStyle = FormBorderStyle.FixedDialog;
                 StartPosition = FormStartPosition.CenterParent;
                 ShowIcon = ShowInTaskbar = MaximizeBox = MinimizeBox = false;
                 AutoScaleMode = AutoScaleMode.None;
                 BackColor = Canvas; ForeColor = Bright;
                 DoubleBuffered = true;
-                reset = Command("defaults","По умолчанию",() => {
+                reset = Command("defaults",Ui.T("Defaults", "По умолчанию"),() => {
                     Value = GraphicsPreferences.Defaults(family);
                     EditedDensity = EditedLatency = true;
                     UpdateChoices();
-                    Hint("Восстановлены исходные значения","Нажмите «Применить», чтобы сохранить их только для этого профиля.");
+                    Hint(Ui.T("Defaults restored", "Восстановлены исходные значения"),Ui.T("Select Apply to save them for this profile only.", "Нажмите «Применить», чтобы сохранить их только для этого профиля."));
                 });
                 if (family) {
-                    if (rc) Row("density",110,"Плотность сцены",new[]{"XR 100%","Сцена +23% · тест"},
+                    if (rc) Row("density",110,Ui.T("Scene density", "Плотность сцены"),new[]{"XR 100%",Ui.T("Scene +23% · Test", "Сцена +23% · тест")},
                         () => Value.Dense ? 1 : 0, i => { Value.Dense = i==1; EditedDensity=true; },
-                        i => i==0 ? "Размер сцены по рекомендации OpenXR.|Итоговый размер каждого глаза виден после запуска."
-                                   : "!Плотность выше примерно на 23% по каждой оси.|Режим Rogue City требует больше видеопамяти и может снизить FPS.");
-                    else labels[110] = "Плотность сцены";
-                    Row("scale",149,"Рендер UE",new[]{"Масштаб игры","TAAU 80%"},
+                        i => i==0 ? Ui.T("Uses the OpenXR recommended scene size.|The final size for each eye appears after launch.", "Размер сцены по рекомендации OpenXR.|Итоговый размер каждого глаза виден после запуска.")
+                                   : Ui.T("!About 23% more pixels on each axis.|In Rogue City this needs more VRAM and may lower FPS.", "!Плотность выше примерно на 23% по каждой оси.|Режим Rogue City требует больше видеопамяти и может снизить FPS."));
+                    else labels[110] = Ui.T("Scene density", "Плотность сцены");
+                    Row("scale",149,Ui.T("UE rendering", "Рендер UE"),new[]{Ui.T("Game scale", "Масштаб игры"),"TAAU 80%"},
                         () => Value.Scale80 ? 1 : 0, i => Value.Scale80 = i==1,
-                        i => i==0 ? "Без принудительного уменьшения изображения.|Сохраняются настройки разрешения самой игры."
-                                   : "!TAAU рисует 80% ширины и высоты, мелкие детали могут теряться.|При TAAU «Чёткие края TAA» неактивны. TAAU недоступен при DLSS.");
+                        i => i==0 ? Ui.T("Uses the game's own resolution settings.|No additional downscaling is applied.", "Без принудительного уменьшения изображения.|Сохраняются настройки разрешения самой игры.")
+                                   : Ui.T("!TAAU renders at 80% width and height. Fine details may be lost.|TAAU disables Sharp TAA and is unavailable with DLSS.", "!TAAU рисует 80% ширины и высоты, мелкие детали могут теряться.|При TAAU «Чёткие края TAA» неактивны. TAAU недоступен при DLSS."));
                 } else {
-                    Row("xr",110,"По шлему",new[]{"Авто XR","XR 100%","XR+ 110%","125% · тест"},
+                    Row("xr",110,Ui.T("Headset", "По шлему"),new[]{Ui.T("Auto XR", "Авто XR"),"XR 100%","XR+ 110%",Ui.T("125% · Test", "125% · тест")},
                         () => Array.IndexOf(GraphicsPreferences.Eyes,Value.Eye)-5,
                         i => Value.Eye = GraphicsPreferences.Eyes[i+5],
                         i => new[] {
-                            "По рекомендации OpenXR, до 3,69 млн пикселей на глаз.|Выберите один режим в строках «По шлему» и «На глаз».",
-                            "Полное разрешение OpenXR, до 2560 пикселей по каждой оси.|Большие кадры требуют больше памяти и времени GPU.",
-                            "Direct повышает плотность до 110% и восстанавливает детали.|Предел 2560 пикселей по оси. Без Direct применяется XR 100%.",
-                            "!В этом режиме при выходе наблюдалась ошибка NVIDIA 153.|Только на этот запуск лаунчера. Далее вернётся XR 100%."
+                            Ui.T("OpenXR recommendation, up to 3.69 million pixels per eye.|Choose one setting across Headset and Per eye.", "По рекомендации OpenXR, до 3,69 млн пикселей на глаз.|Выберите один режим в строках «По шлему» и «На глаз»."),
+                            Ui.T("Full OpenXR resolution, up to 2560 pixels on each axis.|Larger frames use more VRAM and GPU time.", "Полное разрешение OpenXR, до 2560 пикселей по каждой оси.|Большие кадры требуют больше памяти и времени GPU."),
+                            Ui.T("Direct increases density up to 110% and restores detail.|Capped at 2560 pixels per axis. Uses XR 100% without Direct.", "Direct повышает плотность до 110% и восстанавливает детали.|Предел 2560 пикселей по оси. Без Direct применяется XR 100%."),
+                            Ui.T("!NVIDIA error 153 has occurred on exit in this mode.|Applies for this launch only. Next time it returns to XR 100%.", "!В этом режиме при выходе наблюдалась ошибка NVIDIA 153.|Только на этот запуск лаунчера. Далее вернётся XR 100%.")
                         }[i]);
-                    Row("fixed",153,"На глаз",new[]{"1280²","1536²","1792²","2048²","2560²"},
+                    Row("fixed",153,Ui.T("Per eye", "На глаз"),new[]{"1280²","1536²","1792²","2048²","2560²"},
                         () => Array.IndexOf(GraphicsPreferences.Eyes,Value.Eye),
                         i => Value.Eye = GraphicsPreferences.Eyes[i],
-                        i => "Фиксированная камера " + GraphicsPreferences.Eyes[i] + " × " + GraphicsPreferences.Eyes[i] + " на глаз.|Этот выбор заменяет автоматическую настройку по шлему.");
+                        i => Ui.T("Fixed camera size of ", "Фиксированная камера ") + GraphicsPreferences.Eyes[i] + " × " + GraphicsPreferences.Eyes[i] + Ui.T(" per eye.|This overrides automatic headset sizing.", " на глаз.|Этот выбор заменяет автоматическую настройку по шлему."));
                 }
-                Row("detail",family ? 188 : 196,"Чёткость",Details,() => Value.Detail, i => Value.Detail = i,
+                Row("detail",family ? 188 : 196,Ui.T("Sharpness", "Чёткость"),Details,() => Value.Detail, i => Value.Detail = i,
                     i => new[] {
-                        "Мягкие контуры.|Попробуйте при заметной зернистости или ряби в движении.",
-                        "Стандартная обработка контуров и мелких деталей.|Этот фильтр сохраняет разрешение обоих глаз.",
-                        "Выразительнее мелкие детали и границы объектов.|При избытке резкости верните «Стандарт»."
+                        Ui.T("Softer edges.|Try this if you notice grain or shimmering in motion.", "Мягкие контуры.|Попробуйте при заметной зернистости или ряби в движении."),
+                        Ui.T("Standard processing for edges and fine detail.|Preserves the resolution of both eyes.", "Стандартная обработка контуров и мелких деталей.|Этот фильтр сохраняет разрешение обоих глаз."),
+                        Ui.T("Stronger edges and fine detail.|Switch back to Standard if the image looks too sharp.", "Выразительнее мелкие детали и границы объектов.|При избытке резкости верните «Стандарт».")
                     }[i]);
                 if (family) {
-                    Row("cinema",227,"Эффекты камеры",new[]{"Без зерна","Как в игре"},
+                    Row("cinema",227,Ui.T("Camera effects", "Эффекты камеры"),new[]{Ui.T("No grain", "Без зерна"),Ui.T("Game default", "Как в игре")},
                         () => Value.Cinema ? 1 : 0, i => Value.Cinema = i==1,
-                        i => "Зерно, размытие в движении и хроматические аберрации.|«Как в игре» оставляет настройки камеры Unreal Engine.");
+                        i => Ui.T("Film grain, motion blur and chromatic aberration.|Game default keeps Unreal Engine camera settings.", "Зерно, размытие в движении и хроматические аберрации.|«Как в игре» оставляет настройки камеры Unreal Engine."));
                     extras = new CheckBox[rc ? 3 : 2];
-                    if (!rc) labels[ExtrasY] = "Дополнительно";
-                    Extra(0,"textures","Текстуры 2,5 ГБ",() => Value.Textures, on => Value.Textures=on,
-                        "!Только для карт с видеопамятью от 16 ГБ и запасом свободной памяти.|Временно увеличивает лимит кеша текстур до 2,5 ГБ.");
-                    Extra(1,"taa","Чёткие края TAA",() => Value.TaaEdges, on => Value.TaaEdges=on,
-                        "!Фильтр Catmull-Rom работает только со штатным TAA при масштабе UE 100%.|Края объектов могут мерцать в движении.", () => !Value.Scale80);
-                    if (rc) Extra(2,"pace","72 Гц · тест",() => Value.Pace, on => Value.Pace=on,
-                        "!Ограничивает частоту игры до 72 FPS, только если OpenXR подтверждает 72 Гц.|Не гарантирует 72 кадра/с. При VSync или заданном лимите не действует.");
-                    Row("queue",334,"Очередь GPU",Queues,
+                    if (!rc) labels[ExtrasY] = Ui.T("Advanced", "Дополнительно");
+                    Extra(0,"textures",Ui.T("2.5 GB textures", "Текстуры 2,5 ГБ"),() => Value.Textures, on => Value.Textures=on,
+                        Ui.T("!For GPUs with at least 16 GB of VRAM and room to spare.|Temporarily raises the texture cache limit to 2.5 GB.", "!Только для карт с видеопамятью от 16 ГБ и запасом свободной памяти.|Временно увеличивает лимит кеша текстур до 2,5 ГБ."));
+                    Extra(1,"taa",Ui.T("Sharp TAA", "Чёткие края TAA"),() => Value.TaaEdges, on => Value.TaaEdges=on,
+                        Ui.T("!Catmull-Rom only works with standard TAA at 100% UE scale.|Edges may shimmer in motion.", "!Фильтр Catmull-Rom работает только со штатным TAA при масштабе UE 100%.|Края объектов могут мерцать в движении."), () => !Value.Scale80);
+                    if (rc) Extra(2,"pace",Ui.T("72 Hz · Test", "72 Гц · тест"),() => Value.Pace, on => Value.Pace=on,
+                        Ui.T("!Caps the game at 72 FPS only if OpenXR confirms 72 Hz.|Does not guarantee 72 FPS. Inactive with VSync or another FPS limit.", "!Ограничивает частоту игры до 72 FPS, только если OpenXR подтверждает 72 Гц.|Не гарантирует 72 кадра/с. При VSync или заданном лимите не действует."));
+                    Row("queue",334,Ui.T("GPU queue", "Очередь GPU"),Queues,
                         () => Array.IndexOf(GraphicsPreferences.Policies,Value.Latency),
                         i => { Value.Latency = GraphicsPreferences.Policies[i]; EditedLatency=true; },
                         i => new[] {
-                            "Авто выбирает Reflex на совместимой NVIDIA.|На остальных видеокартах остаются настройки игры.",
-                            "Управление задержкой остаётся у игры.|Подходит для сравнения с автоматическим режимом.",
-                            "Сокращает очередь кадров Unreal Engine.|Сравнивайте возраст позы и интервалы между новыми стереопарами.",
-                            "!Reflex + короткая очередь · эксперимент.|На AMD применяется только короткая очередь.",
-                            "!Режим «Авто» с приоритетом реальных стереопар для снижения повторов.|В наших замерах прибавка к медианной задержке — до одного периода кадра."
+                            Ui.T("Auto selects Reflex on supported NVIDIA cards.|Other GPUs keep the game's settings.", "Авто выбирает Reflex на совместимой NVIDIA.|На остальных видеокартах остаются настройки игры."),
+                            Ui.T("Leaves latency control to the game.|Use this to compare with Auto.", "Управление задержкой остаётся у игры.|Подходит для сравнения с автоматическим режимом."),
+                            Ui.T("Shortens the Unreal Engine frame queue.|Compare pose age and the time between new stereo pairs.", "Сокращает очередь кадров Unreal Engine.|Сравнивайте возраст позы и интервалы между новыми стереопарами."),
+                            Ui.T("!Reflex with a short queue is experimental.|AMD uses the short queue only.", "!Reflex + короткая очередь · эксперимент.|На AMD применяется только короткая очередь."),
+                            Ui.T("!Auto prioritizes real stereo pairs to reduce repeats.|Our tests showed up to one extra frame of median latency.", "!Режим «Авто» с приоритетом реальных стереопар для снижения повторов.|В наших замерах прибавка к медианной задержке — до одного периода кадра.")
                         }[i]);
-                    Row("mirror",412,"Правый глаз на ПК",new[]{"Выкл","Вкл"},
+                    Row("mirror",412,Ui.T("Mirror right eye", "Правый глаз на ПК"),new[]{Ui.T("Off", "Выкл"),Ui.T("On", "Вкл")},
                         () => Value.Mirror ? 1 : 0, i => Value.Mirror = i==1,
-                        i => "Отдельный вид для зрителя и записи, до 1280 × 720.|Разрешение изображения в шлеме сохраняется.");
-                    Row("rate",RateY,"Частота зеркала",new[]{"30 FPS","36 FPS","60 FPS","72 FPS"},
+                        i => Ui.T("A separate view for spectators and recording, up to 1280 × 720.|Keeps the headset resolution unchanged.", "Отдельный вид для зрителя и записи, до 1280 × 720.|Разрешение изображения в шлеме сохраняется."));
+                    Row("rate",RateY,Ui.T("Mirror rate", "Частота зеркала"),new[]{"30 FPS","36 FPS","60 FPS","72 FPS"},
                         () => Array.IndexOf(GraphicsPreferences.Rates,Value.Rate),
                         i => Value.Rate = GraphicsPreferences.Rates[i],
-                        i => "Предел частоты обновления на мониторе.|Чем он выше, тем больше работы у GPU. Частота шлема задаётся отдельно.",
+                        i => Ui.T("Limits monitor refresh rate. Higher rates increase GPU load.|Headset refresh rate is set separately.", "Предел частоты обновления на мониторе.|Чем он выше, тем больше работы у GPU. Частота шлема задаётся отдельно."),
                         () => Value.Mirror);
                 } else {
-                    Row("light",239,"Освещение",new[]{"Lumen","Облегчённое"},
+                    Row("light",239,Ui.T("Lighting", "Освещение"),new[]{"Lumen",Ui.T("Lightweight", "Облегчённое")},
                         () => Value.LiteLighting ? 1 : 0, i => Value.LiteLighting = i==1,
-                        i => "Облегчённый режим отключает Lumen и отражения.|Яркость сцены может измениться.");
-                    Row("shadows",316,"Тени",new[]{"Стабильные","Быстрые"},
+                        i => Ui.T("Lightweight disables Lumen and reflections.|Scene brightness may change.", "Облегчённый режим отключает Lumen и отражения.|Яркость сцены может измениться."));
+                    Row("shadows",316,Ui.T("Shadows", "Тени"),new[]{Ui.T("Stable", "Стабильные"),Ui.T("Fast", "Быстрые")},
                         () => Value.FastShadows ? 1 : 0, i => Value.FastShadows = i==1,
-                        i => "Стабильные тени рекомендованы для VR.|В режиме быстрых теней возможны полосы и мерцание.");
-                    Row("effects",359,"Эффекты VR",new[]{"Полные","Экономия"},
+                        i => Ui.T("Stable shadows are recommended for VR.|Fast shadows can cause banding and flicker.", "Стабильные тени рекомендованы для VR.|В режиме быстрых теней возможны полосы и мерцание."));
+                    Row("effects",359,Ui.T("VR effects", "Эффекты VR"),new[]{Ui.T("Full", "Полные"),Ui.T("Economy", "Экономия")},
                         () => Value.FullFX ? 0 : 1, i => Value.FullFX = i==0,
-                        i => "Полные эффекты возвращают блики и свечение сцены.|Освещение и частицы обновляются чаще.");
+                        i => Ui.T("Full effects restore lens flares and bloom.|Lighting and particles update more often.", "Полные эффекты возвращают блики и свечение сцены.|Освещение и частицы обновляются чаще."));
                 }
-                Row("motion", family ? 373 : 402, "Генерация кадров",
-                    family ? new[]{"Выкл","RCVR","DLSS-G","AMD FI"} : new[]{"Выкл","Прогноз RCVR · тест"},
+                Row("motion", family ? 373 : 402, Ui.T("Frame generation", "Генерация кадров"),
+                    family ? new[]{Ui.T("Off", "Выкл"),"RCVR","DLSS-G","AMD FI"} : new[]{Ui.T("Off", "Выкл"),Ui.T("RCVR prediction · Test", "Прогноз RCVR · тест")},
                     () => Value.Motion ? 1 : Value.Vendor=="nvidia" ? 2 : Value.Vendor=="amd" ? 3 : 0,
                     i => {Value.Motion = i==1; Value.Vendor=i==2?"nvidia":i==3?"amd":null;},
                     i => new[]{
-                        "Использовать реальные стереопары.|Условия испытаний NVIDIA и AMD доступны в окне «Проверка FG».",
-                        "!RCVR прогнозирует движение отдельно для каждого глаза.|Возможны шлейфы. Реальные стереопары считаются отдельно.",
-                        "!NVIDIA DLSS Frame Generation · эксперимент.|Для двух глаз 2112×2376. Фактический размер хост проверит после запуска.",
-                        "!AMD FidelityFX Frame Interpolation · эксперимент.|Для двух глаз 2112×2376. Фактический размер хост проверит после запуска."
+                        Ui.T("Use real stereo pairs.|See FG check for NVIDIA and AMD test requirements.", "Использовать реальные стереопары.|Условия испытаний NVIDIA и AMD доступны в окне «Проверка FG»."),
+                        Ui.T("!RCVR predicts motion for each eye separately.|Ghosting is possible. Real stereo pairs are counted separately.", "!RCVR прогнозирует движение отдельно для каждого глаза.|Возможны шлейфы. Реальные стереопары считаются отдельно."),
+                        Ui.T("!Experimental NVIDIA DLSS Frame Generation.|Requires 2112×2376 per eye. The host checks the size at launch.", "!NVIDIA DLSS Frame Generation · эксперимент.|Для двух глаз 2112×2376. Фактический размер хост проверит после запуска."),
+                        Ui.T("!Experimental AMD FidelityFX Frame Interpolation.|Requires 2112×2376 per eye. The host checks the size at launch.", "!AMD FidelityFX Frame Interpolation · эксперимент.|Для двух глаз 2112×2376. Фактический размер хост проверит после запуска.")
                     }[i], null, i => i<2 || CanUse(i==2?nvidia:amd));
-                help = Command("technology","Проверка FG",ToggleHelp);
-                cancel = Command("cancel","Отмена",() => DialogResult = DialogResult.Cancel);
-                apply = Command("apply","Применить",() => DialogResult = DialogResult.OK,true);
+                help = Command("technology",Ui.T("FG check", "Проверка FG"),ToggleHelp);
+                cancel = Command("cancel",Ui.T("Cancel", "Отмена"),() => DialogResult = DialogResult.Cancel);
+                apply = Command("apply",Ui.T("Apply", "Применить"),() => DialogResult = DialogResult.OK,true);
                 AcceptButton = apply;
                 CancelButton = cancel;
                 DefaultHint();
@@ -1920,11 +1997,11 @@ namespace RCVR {
             }
             void DefaultHint() {
                 if (family && (!CanUse(nvidia)||!CanUse(amd)))
-                    Hint("Генерация кадров для двух глаз   ·   «Проверка FG»",
-                        !ProviderStatus.Geometry(Value) ? "Для теста нужны XR 100% и «Масштаб игры»." :
-                        "Серые режимы пока недоступны. Откройте проверку для диагностики.");
-                else Hint("Профиль действует при следующем запуске VR.",
-                    "Выбор сохраняется отдельно для каждой игры и режима рендера.");
+                    Hint(Ui.T("Stereo frame generation   ·   FG check", "Генерация кадров для двух глаз   ·   «Проверка FG»"),
+                        !ProviderStatus.Geometry(Value) ? Ui.T("This test needs XR 100% and Game scale.", "Для теста нужны XR 100% и «Масштаб игры».") :
+                        Ui.T("Gray options are unavailable. Open FG check for details.", "Серые режимы пока недоступны. Откройте проверку для диагностики."));
+                else Hint(Ui.T("Changes apply on the next VR launch.", "Профиль действует при следующем запуске VR."),
+                    Ui.T("Each game and renderer has a separate profile.", "Выбор сохраняется отдельно для каждой игры и режима рендера."));
             }
             void Explain(string value) {
                 string[] parts = value.TrimStart('!').Split('|');
@@ -1933,7 +2010,7 @@ namespace RCVR {
             void ToggleHelp() {
                 showHelp = !showHelp;
                 reset.Visible = apply.Visible = cancel.Visible = !showHelp;
-                help.Text = help.AccessibleName = showHelp ? "К настройкам" : "Проверка FG";
+                help.Text = help.AccessibleName = showHelp ? Ui.T("Back to settings", "К настройкам") : Ui.T("FG check", "Проверка FG");
                 AcceptButton = showHelp ? help : apply;
                 CancelButton = showHelp ? null : cancel;
                 UpdateChoices();
@@ -2009,8 +2086,8 @@ namespace RCVR {
                         bool incompatible=hadVendor && Value.Vendor!=null && !ProviderStatus.Geometry(Value);
                         if (incompatible) Value.Vendor=null;
                         UpdateChoices();
-                        if (incompatible) Hint("Генерация отключена для выбранной геометрии.",
-                            "Для повторного выбора верните XR 100% и «Масштаб игры».",true);
+                        if (incompatible) Hint(Ui.T("Frame generation is off for this resolution.", "Генерация отключена для выбранной геометрии."),
+                            Ui.T("Restore XR 100% and Game scale to select it again.", "Для повторного выбора верните XR 100% и «Масштаб игры»."),true);
                         else Explain(description);
                     }) { Name=id+i, BackColor=Canvas, AccessibleRole=AccessibleRole.RadioButton,
                         AccessibleDescription=description.TrimStart('!').Replace('|',' ') };
@@ -2052,8 +2129,8 @@ namespace RCVR {
                         item.Visible = !showHelp;
                         item.Enabled = !showHelp && (enabled==null || enabled()) && (choice==null || choice(i));
                         item.TabStop = i==value || (i==0 && (value<0 || value>=group.Length));
-                        item.AccessibleName = title + ", " + options[i] + (i==value ? ", выбрано" : "") +
-                            (!showHelp&&!item.Enabled&&choice!=null ? ", недоступно, см. Проверка FG" : "");
+                        item.AccessibleName = title + ", " + options[i] + (i==value ? Ui.T(", selected", ", выбрано") : "") +
+                            (!showHelp&&!item.Enabled&&choice!=null ? Ui.T(", unavailable, see FG check", ", недоступно, см. Проверка FG") : "");
                         item.Invalidate();
                     }
                 });
@@ -2108,47 +2185,47 @@ namespace RCVR {
             protected override void OnPaint(PaintEventArgs e) {
                 base.OnPaint(e);
                 var g = e.Graphics;
-                Label(g,showHelp ? "Проверка генерации кадров" : "Графика VR",30,8,454,36,25,Bright,true);
+                Label(g,showHelp ? Ui.T("Frame generation check", "Проверка генерации кадров") : Ui.T("VR graphics", "Графика VR"),30,8,454,36,25,Bright,true);
                 Label(g,subtitle,30,44,454,22,14,Mid);
                 Rule(g,76);
                 if (showHelp) { ExplainTech(g); return; }
-                Label(g,"ИЗОБРАЖЕНИЕ",LeftEdge,82,500,24,13,Accent,true);
-                Label(g,family ? "ПЛАВНОСТЬ И ЗАПИСЬ" : "ЭФФЕКТЫ И ПЛАВНОСТЬ",LeftEdge,family ? 304 : 286,600,26,13,Accent,true);
+                Label(g,Ui.T("IMAGE", "ИЗОБРАЖЕНИЕ"),LeftEdge,82,500,24,13,Accent,true);
+                Label(g,family ? Ui.T("MOTION AND RECORDING", "ПЛАВНОСТЬ И ЗАПИСЬ") : Ui.T("EFFECTS AND MOTION", "ЭФФЕКТЫ И ПЛАВНОСТЬ"),LeftEdge,family ? 304 : 286,600,26,13,Accent,true);
                 foreach (var entry in labels)
                     Label(g,entry.Value,LeftEdge,entry.Key,OptionsX-LeftEdge-5,RowHeight,15,
                         family && entry.Key==RateY && !Value.Mirror ? Faint : Bright,true);
                 if (family && !rc)
-                    Label(g,"XR 100%   ·   по рекомендации шлема",OptionsX,110,430,RowHeight,15,Mid,true);
+                    Label(g,Ui.T("XR 100%   ·   headset recommendation", "XR 100%   ·   по рекомендации шлема"),OptionsX,110,430,RowHeight,15,Mid,true);
                 if (!family) {
                     bool experimental = Value.Eye==Session.DetailRequest;
-                    Label(g,experimental ? "125% · риск ошибки NVIDIA 153. При новом запуске вернётся XR 100%." :
-                        "Для XR+, 125% и генерации RCVR нужен Direct.",LeftEdge,445,620,RowHeight,14,experimental ? Warning : Mid);
+                    Label(g,experimental ? Ui.T("125% · Risk of NVIDIA error 153. Reverts to XR 100% next launch.", "125% · риск ошибки NVIDIA 153. При новом запуске вернётся XR 100%.") :
+                        Ui.T("XR+, 125% and RCVR prediction require Direct.", "Для XR+, 125% и генерации RCVR нужен Direct."),LeftEdge,445,620,RowHeight,14,experimental ? Warning : Mid);
                 }
                 Rule(g,495);
                 Label(g,hintTitle,LeftEdge,504,620,24,14,hintColor,true);
                 Label(g,hintDetail,LeftEdge,529,620,24,14,Mid);
             }
             void ExplainTech(Graphics g) {
-                Label(g,"Локальные результаты тестов сборки. Проверка не запускает игру или GPU.",
+                Label(g,Ui.T("Local build test results. This check runs no game or GPU workload.", "Локальные результаты тестов сборки. Проверка не запускает игру или GPU."),
                     LeftEdge,84,620,26,14,Mid);
                 ProviderBlock(g,122,nvidia);
                 ProviderBlock(g,241,amd);
-                HelpBlock(g,366,"Стерео в игре",
-                    family ? "Нужны цвет без интерфейса, глубина и движение для обоих глаз из одного кадра." :
-                        "Для NVIDIA и AMD выберите Family в главном окне. В Direct доступен прогноз RCVR.",
-                    "Тестовый размер 2112 × 2376 на глаз. Размер в OpenXR проверяется при запуске.");
-                HelpBlock(g,457,"Как читать FPS",
-                    "Счётчик новых пар учитывает кадры Unreal Engine. Для 72 FPS нужно 13,89 мс на пару.",
-                    "В OpenXR возможны повторы и прогнозы. DLSS 5 Neural Rendering не подключён.");
+                HelpBlock(g,366,Ui.T("In-game stereo", "Стерео в игре"),
+                    family ? Ui.T("Both eyes need HUD-free color, depth and motion from the same frame.", "Нужны цвет без интерфейса, глубина и движение для обоих глаз из одного кадра.") :
+                        Ui.T("Select Family for NVIDIA and AMD. Direct supports RCVR prediction.", "Для NVIDIA и AMD выберите Family в главном окне. В Direct доступен прогноз RCVR."),
+                    Ui.T("Test size is 2112 × 2376 per eye. OpenXR size is checked at launch.", "Тестовый размер 2112 × 2376 на глаз. Размер в OpenXR проверяется при запуске."));
+                HelpBlock(g,457,Ui.T("Reading the FPS counters", "Как читать FPS"),
+                    Ui.T("New pairs count Unreal Engine frames. 72 FPS needs 13.89 ms per pair.", "Счётчик новых пар учитывает кадры Unreal Engine. Для 72 FPS нужно 13,89 мс на пару."),
+                    Ui.T("OpenXR may repeat or predict frames. DLSS 5 Neural Rendering is not enabled.", "В OpenXR возможны повторы и прогнозы. DLSS 5 Neural Rendering не подключён."));
             }
             void ProviderBlock(Graphics g,int y,ProviderStatus provider){
-                string status=!provider.Ready?"Поток игры не проверен":
-                    !family?"Доступен в Family":!ProviderStatus.Geometry(Value)?"Нужны XR 100% и масштаб игры":"Доступен для теста";
+                string status=!provider.Ready?Ui.T("Game feed unverified", "Поток игры не проверен"):
+                    !family?Ui.T("Available in Family", "Доступен в Family"):!ProviderStatus.Geometry(Value)?Ui.T("Needs XR 100% and game scale", "Нужны XR 100% и масштаб игры"):Ui.T("Available for testing", "Доступен для теста");
                 Label(g,provider.Caption,LeftEdge,y,242,25,17,Bright,true);
                 Label(g,status,270,y,380,25,14,CanUse(provider)?Accent:Warning,true,2);
                 var area=Box(LeftEdge,y+31,620,48);
-                string detail=provider.Replay==null ? "Тест SDK на записи не подтверждён." :
-                    "Тест SDK на записи  ·  "+provider.Replay;
+                string detail=provider.Replay==null ? Ui.T("No confirmed SDK replay test.", "Тест SDK на записи не подтверждён.") :
+                    Ui.T("SDK replay test  ·  ", "Тест SDK на записи  ·  ")+provider.Replay;
                 using(var font=new Font("Segoe UI",14*scale,FontStyle.Regular,GraphicsUnit.Pixel))
                     TextRenderer.DrawText(g,detail,font,area,Mid,TextFormatFlags.NoPrefix|TextFormatFlags.WordBreak|
                         TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
@@ -2163,7 +2240,7 @@ namespace RCVR {
     }
 
     internal static class Program {
-        internal const string Version = "0.9.21";
+        internal const string Version = "0.9.22";
         internal const string Brand = "RCVR Native • " + Version;
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -2175,14 +2252,17 @@ namespace RCVR {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length != 0) {
-                if (args[0] != "--selftest" || args.Length < 2 || args.Length > 6) return 2;
+                if ((args[0] != "--selftest" && args[0] != "--selftest-ru") || args.Length < 2 || args.Length > 6) return 2;
+                Ui.Choose(null,args[0]=="--selftest-ru");
                 return SelfTest(args[1], args.Length >= 3 ? args[2] : null, args.Length >= 4 ? args[3] : null,
                     args.Length >= 5 ? args[4] : null, args.Length == 6 ? args[5] : null);
             }
+            string settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RCVR");
+            Ui.Load(settings);
             bool only;
             using (var guard = new Mutex(true, @"Local\RCVR-Native-Launcher", out only)) {
                 if (!only) {
-                    MessageBox.Show("Лаунчер уже открыт. Завершите текущий сеанс и закройте его окно перед новым запуском.",
+                    MessageBox.Show(Ui.T("The launcher is already open. End the current session and close its window before launching again.", "Лаунчер уже открыт. Завершите текущий сеанс и закройте его окно перед новым запуском."),
                                     Brand, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
@@ -2191,7 +2271,6 @@ namespace RCVR {
                 string latency = Environment.GetEnvironmentVariable("RCVR_FAMILY_LATENCY");
                 // Steam must never inherit VR overrides, even when launched via shell.
                 foreach (string flag in GraphicsPreferences.Flags) Environment.SetEnvironmentVariable(flag,null);
-                string settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RCVR");
                 Application.Run(new Launcher(new Inventory(), Path.Combine(settings,"wrist-pitch.txt"), family,
                     Path.Combine(settings,"family-cinematic.txt"), Path.Combine(settings,"family-scale-"),settings,density,latency));
             }
@@ -2229,7 +2308,7 @@ namespace RCVR {
                     Require(session.ViewMode == null && !session.Stereo, "isolated theater");
                     session.Receive("STATS invalid 6", steam);
                     session.Receive("P95 0.257 -1", steam);
-                    Require(session.Prep == "0,26 мс" && session.Gpu == "—", "host timing");
+                    Require(session.Prep == Ui.T("0.26 ms", "0,26 мс") && session.Gpu == "—", "host timing");
                     Require(calls == baseline + 1 && session.Captured && session.XrFps == "90" &&
                         session.GameFps == "60" && !peer.WaitOne(0), "READY once and STATS");
                     session.Stop(null);
@@ -2289,7 +2368,7 @@ namespace RCVR {
                             "DIRECT","STEREO","SURFACE 4224 2376","EYE 2112 2314"})
                         vr.Receive(line,launch);
                     Require(launches==1 && hosts==1 && vr.SharedGpu && !vr.Stopping &&
-                        vr.Status.Contains("Общая сцена") && vr.OutputEye=="2112 × 2314","family confirmation");
+                        vr.Status.Contains(Ui.T("Shared scene", "Общая сцена")) && vr.OutputEye=="2112 × 2314","family confirmation");
                     vr.Receive("WINDOW",launch);
                     Require(vr.Stopping && vr.Error!=null,"family rejects window fallback");
                 }
@@ -2328,10 +2407,10 @@ namespace RCVR {
                 TestFamily(inventory);
                 using (var window = new Launcher(inventory, family:true, cinematicPath:path, scalePrefix:prefix)) {
                     var box = window.Controls["cinematic"] as CheckBox;
-                    Require(box != null && !box.Checked && box.Text=="Киноэффекты камеры", "camera default");
+                    Require(box != null && !box.Checked && box.Text==Ui.T("Camera effects", "Киноэффекты камеры"), "camera default");
                     var scaling = (CheckBox)window.Controls["scale80"];
                     window.SelectGame(0);
-                    Require(!scaling.Checked && scaling.Text=="Масштаб UE 80%", "scale default");
+                    Require(!scaling.Checked && scaling.Text==Ui.T("UE scale 80%", "Масштаб UE 80%"), "scale default");
                     scaling.Checked = true;
                     window.SelectGame(1);
                     Require(!scaling.Checked, "scale separate per title");
@@ -2456,10 +2535,10 @@ namespace RCVR {
                 Require(fake.DispatchOnce(false,dispatch) && !fake.DispatchOnce(false,dispatch) && requests==1,
                     "cold Steam pending");
                 using (var auto = new Session(fake,true,false,0)) {
-                    Require(auto.Arguments("loader").EndsWith(" 0") && auto.Camera=="Авто XR","Auto XR request");
+                    Require(auto.Arguments("loader").EndsWith(" 0") && auto.Camera==Ui.T("Auto XR", "Авто XR"),"Auto XR request");
                     auto.Receive("XR_SIZE 2100 2336",null);
                     auto.Receive("CAMERA 0 0",null);
-                    Require(auto.Camera=="Авто XR","wait for a valid camera size");
+                    Require(auto.Camera==Ui.T("Auto XR", "Авто XR"),"wait for a valid camera size");
                     auto.Receive("CAMERA 1920 1920",null);
                     auto.Receive("CAMERA 16385 128",null);
                     auto.Receive("SURFACE 3840 2160",null);
@@ -2633,10 +2712,10 @@ namespace RCVR {
                 test.Receive("CADENCE period_ms=13.889 real_gaps=134 long=25 p95=27.78 max=74.43",null);
                 test.Receive("AGE95 55.65",null);
                 test.Receive("MOTION experimental stereo extrapolation",null);
-                Require(test.GeneratedFps==null && test.Interval95=="27,78 мс" && test.Age95=="55,65 мс",
+                Require(test.GeneratedFps==null && test.Interval95==Ui.T("27.78 ms", "27,78 мс") && test.Age95==Ui.T("55.65 ms", "55,65 мс"),
                         "honest motion and cadence");
                 test.Receive("MOTION rate=20.7",null);
-                Require(test.GeneratedFps=="20,7" && test.GameFps=="49" && test.XrFps=="72","motion counted separately");
+                Require(test.GeneratedFps==Ui.T("20.7", "20,7") && test.GameFps=="49" && test.XrFps=="72","motion counted separately");
                 test.Receive("STATS 72 50",null);
                 Require(test.GeneratedFps==null && test.GameFps=="50","no prediction rate from a previous interval");
                 test.Receive("AGE95 NaN",null);
@@ -2671,6 +2750,52 @@ namespace RCVR {
             Require(button!=null && button.Enabled,"choice " + name);
             typeof(Button).GetMethod("OnClick",System.Reflection.BindingFlags.NonPublic |
                 System.Reflection.BindingFlags.Instance).Invoke(button,new object[] { EventArgs.Empty });
+        }
+        static void TestLanguages(Inventory inventory) {
+            bool original=Ui.Russian;
+            string dir=Path.Combine(Path.GetTempPath(),"RCVR-lang-"+Guid.NewGuid().ToString("N"));
+            string file=Path.Combine(dir,"launcher-language.txt");
+            Directory.CreateDirectory(dir);
+            try {
+                Ui.Load(dir);
+                Require(!Ui.Russian,"English on first launch");
+                File.WriteAllText(file,"unknown");
+                Ui.Load(dir);
+                Require(!Ui.Russian,"unknown preference falls back to English");
+                using(var window=new Launcher(inventory,settings:dir)) {
+                    var en=window.Controls["languageEN"];
+                    var ru=window.Controls["languageRU"];
+                    var graphics=window.Controls["graphics"];
+                    Require(graphics.Text=="VR graphics" && en.Text=="EN" && ru.Text=="RU","English header");
+                    foreach(float factor in new float[] {.75f,1f,1.25f,1.5f,2f}) {
+                        window.LayoutAt(factor);
+                        Require(en.Right<=ru.Left && ru.Right<=graphics.Left,"language button spacing");
+                    }
+                    window.SelectGame(1,false);
+                    foreach(bool family in new[]{true,false}) {
+                        window.SwitchRenderer(family);
+                        window.SwitchLanguage(true);
+                        Require(graphics.Text=="Графика VR" && window.Controls["rendererFamily"].Text=="Family · общая сцена"
+                            && window.Controls["cinematic"].Text=="Киноэффекты камеры","live Russian controls");
+                        Ui.Choose(null,false);
+                        Ui.Load(dir);
+                        Require(Ui.Russian && Launcher.GraphicsDialog.Details[2]=="Чёткая","saved Russian setting");
+                        window.SwitchLanguage(false);
+                        Require(graphics.Text=="VR graphics" && window.Controls["rendererFamily"].Text=="Family · Shared scene"
+                            && window.Controls["cinematic"].Text=="Camera effects","live English controls");
+                        Require(window.SelectedGame==1,"language change preserves title");
+                        using(var session=window.NewSession(inventory.Games[1],true,false))
+                            Require(session.Family==family,"language change preserves renderer");
+                    }
+                    Ui.Choose(null,true);
+                    Ui.Load(dir);
+                    Require(!Ui.Russian && Directory.GetFiles(dir).Length==1,"language saved separately");
+                }
+            } finally {
+                Ui.Choose(null,original);
+                File.Delete(file);
+                Directory.Delete(dir,false);
+            }
         }
         static void TestUnified(Inventory inventory,string prefix) {
             string dir=Path.Combine(Path.GetTempPath(),"RCVR-selector-"+Guid.NewGuid().ToString("N"));
@@ -2752,11 +2877,11 @@ namespace RCVR {
                             var env=vr.HostStartInfo(host,"loader").EnvironmentVariables;
                             Require(env[ProviderStatus.Flag]==id&&env["RCVR_STEREO_MOTION"]==null,"verified provider request");
                             vr.Receive("FG_READY "+id,null);
-                            Require(vr.VendorState=="Готов к работе","ready");
+                            Require(vr.VendorState==Ui.T("Ready", "Готов к работе"),"ready");
                             vr.Receive("FG_ACTIVE "+(id=="amd"?"nvidia":"amd"),null);
-                            Require(vr.VendorState=="Готов к работе","wrong provider signal");
+                            Require(vr.VendorState==Ui.T("Ready", "Готов к работе"),"wrong provider signal");
                             vr.Receive("FG_ACTIVE "+id,null);
-                            Require(vr.VendorState=="Пара выведена"&&!vr.VendorFallback,"actual pair");
+                            Require(vr.VendorState==Ui.T("Pair displayed", "Пара выведена")&&!vr.VendorFallback,"actual pair");
                             vr.Receive("FG_FALLBACK size",null);
                             Require(vr.VendorFallback&&vr.VendorState.Contains("2112"),"geometry fallback");
                             File.Delete(marker);
@@ -3009,6 +3134,8 @@ namespace RCVR {
                 TestCinematic(inventory);
                 TestCounters(inventory);
                 log.AppendLine("PASS live stereo, submitted and forecast rates, P95 cadence, mode changes, stale values");
+                TestLanguages(inventory);
+                log.AppendLine("PASS English default, live EN/RU controls, saved choice and renderer isolation");
                 TestUnified(inventory,graphicsPrefix);
                 log.AppendLine("PASS one launcher, remembered game, legacy migration, repeated Direct/Family switch and Family tags");
                 log.AppendLine("PASS independent NVIDIA/AMD replay and live markers, geometry, host reports, revoke, Steam isolation");

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="en-us" Codepage="1252" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="Description">RCVR Native · Rogue City and Unfinished Business</String>
+  <String Id="Downgrade">A newer version of RCVR Native is already installed.</String>
+  <String Id="Windows">RCVR Native requires 64-bit Windows.</String>
+  <String Id="Launch">Launch RCVR Native</String>
+  <String Id="Guide">RCVR Native - Setup guide</String>
+  <String Id="GuideDescription">Installation and removal</String>
+  <String Id="Title">RCVR Native Setup</String>
+  <String Id="Headline">Install for the current user</String>
+  <String Id="Info">Open RCVR Native from Start. Select your game and click Install adapter. Repeat for the second game if needed. To switch the launcher language, use EN or RU at the top.</String>
+  <String Id="Note">This installer leaves your game files and saves unchanged.</String>
+  <String Id="Start">Install</String>
+  <String Id="Cancel">Cancel</String>
+  <String Id="Finish">Open RCVR Native from Start. Close the game before installing its adapter. Remove each adapter in the launcher before uninstalling RCVR Native.</String>
+  <String Id="Controls">RCVR Native - Quest controls</String>
+</WixLocalization>

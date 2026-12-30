@@ -1,33 +1,37 @@
-**[Full guide · Полное руководство](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/README.md)**
+**[Full guide · Полное руководство](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/README.md)**
 
-[Source · Исходники](https://github.com/ANUNNAK7/RoboCop-VR/releases/download/v0.9.21/RCVR-Native-0.9.21-source.zip) · [GPL-3.0-only](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/LICENSE)
+[Source · Исходники](https://github.com/ANUNNAK7/RoboCop-VR/releases/download/v0.9.22/RCVR-Native-0.9.22-source.zip) · [GPL-3.0-only](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/LICENSE)
 
 ## English
 
-Step into Detroit in **RoboCop: Rogue City** and **Unfinished Business**. Draw the Auto-9 from your thigh, reload by hand and scan the scene. RCVR Native adds full-body VR, tracked hands, two-handed weapons, melee and throwable objects. Both games use one OpenXR launcher and run without UEVR.
+**[Download installer + guides](https://github.com/ANUNNAK7/RoboCop-VR/releases/download/v0.9.22/RCVR-Native-0.9.22-setup.zip)** · [Installation](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/docs/INSTALL.en.md) · [Quest controls](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/docs/CONTROLS.en.md)
 
-**[Download installer + guides](https://github.com/ANUNNAK7/RoboCop-VR/releases/download/v0.9.21/RCVR-Native-0.9.21-setup.zip)** · [Installation](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/docs/INSTALL.en.md) · [Quest controls](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/docs/CONTROLS.en.md)
+**Abilities now work with hand selection.** Hold **Y**, move your left hand over Dash, Shield, Shockwave or Slow Motion, then **release Y** on the highlighted name. A dot tracks your hand. Move back to the center and release to cancel. The game still checks unlocks and cooldowns.
 
-**Test build.** The launcher is in Russian. Family rendering is experimental. Frame rate varies by hardware and scene. NVIDIA and AMD frame generation are not included. Back up your saves before testing. Game or driver crashes are possible.
+**Updated launcher.** English is the default on first launch. Switch between **EN** and **RU** at the top. The launcher remembers the language independently of your game and graphics settings.
 
-Extract **setup.zip**, run the unsigned **MSI** and open **RCVR Native** from Start. Select your game, click **Установить адаптер** (Install adapter), connect the headset and click **Запустить в VR** (Launch in VR). Tap A to interact, X to scan or Y for the character menu. Hold Y for abilities.
+**Install or update.** Close both games. If updating from 0.9.21 or earlier, remove the old adapter from each game first. Extract the setup ZIP and run just one unsigned MSI (EN or RU). Open RCVR Native, select your game, click **Install adapter**, connect your headset and select **Launch in VR**. Both language guides are included.
+
+**Test build.** Back up your saves before testing. Game or driver crashes are possible. Family rendering is experimental. NVIDIA and AMD frame generation are not included.
 
 ---
 
 ## Русский
 
-Посмотрите на Детройт глазами Робокопа в **RoboCop: Rogue City** и **Unfinished Business**. Достаньте Auto-9 из кобуры в бедре, смените магазин руками и включите сканер. В VR видны тело и руки, работают двуручный хват, ближний бой и броски предметов. Обе игры запускаются через один лаунчер OpenXR без UEVR.
+**[Скачать установщик с инструкциями](https://github.com/ANUNNAK7/RoboCop-VR/releases/download/v0.9.22/RCVR-Native-0.9.22-setup.zip)** · [Установка](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/docs/INSTALL.ru.md) · [Управление Quest](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/docs/CONTROLS.ru.md)
 
-**[Скачать установщик с инструкциями](https://github.com/ANUNNAK7/RoboCop-VR/releases/download/v0.9.21/RCVR-Native-0.9.21-setup.zip)** · [Установка](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/docs/INSTALL.ru.md) · [Управление Quest](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/docs/CONTROLS.ru.md)
+**Способности теперь срабатывают при выборе рукой.** Зажмите **Y**, наведите левую руку на рывок, щит, ударную волну или замедление времени и **отпустите Y** на подсвеченной надписи. Точка показывает положение руки. Для отмены верните руку в центр и отпустите Y. Игра учитывает доступность и перезарядку навыка.
 
-**Тестовая версия.** Лаунчер на русском. Режим Family экспериментальный. Частота кадров зависит от оборудования и сцены. Генерация кадров NVIDIA и AMD в выпуск не входит. Перед проверкой сохраните копию прогресса. Возможны сбои игры и драйвера.
+**Обновили лаунчер.** При первом запуске он открывается на английском. Переключатель **EN / RU** находится вверху окна. Выбор сохраняется отдельно от настроек игры и графики.
 
-Распакуйте архив **setup.zip**, запустите **MSI** без цифровой подписи и откройте **RCVR Native** через меню «Пуск». Выберите игру, нажмите **«Установить адаптер»**, подключите шлем и нажмите **«Запустить в VR»**. A — действие, X — сканер, Y — меню персонажа. Удерживайте Y для выбора способности.
+**Установка и обновление.** Закройте обе игры. При обновлении с 0.9.21 или более ранней версии сначала снимите старые адаптеры. Распакуйте ZIP и запустите один из двух установщиков MSI без цифровой подписи (RU или EN). Откройте RCVR Native, нажмите **RU**, выберите игру и нажмите **«Установить адаптер»**. Подключите шлем и нажмите **«Запустить в VR»**. В архиве есть инструкции на обоих языках.
+
+**Тестовая версия.** Сделайте копию сохранений. Возможны сбои игры и драйвера. Режим Family экспериментальный. Генерация кадров NVIDIA и AMD в выпуск не входит.
 
 ## License · Лицензия
 
-Unofficial mod. Games, game assets and saves are not included. Original RCVR code is licensed under [GNU GPL v3.0 only](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/LICENSE). Third-party components retain their own licenses.
+Unofficial mod. Games, game assets and saves are not included. Original RCVR code is licensed under [GNU GPL v3.0 only](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/LICENSE). Third-party components retain their own licenses.
 
-Неофициальная модификация. Игры, их ресурсы и сохранения в комплект не входят. Собственный код RCVR распространяется по [GNU GPL версии 3.0](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/LICENSE). Сторонние компоненты сохраняют свои лицензии.
+Неофициальная модификация. Игры, их ресурсы и сохранения в комплект не входят. Собственный код RCVR распространяется по [GNU GPL версии 3.0](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/LICENSE). Сторонние компоненты сохраняют свои лицензии.
 
-[Build · Сборка](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/BUILD.md) · [Third-party notices · Сторонние компоненты](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.21/THIRD_PARTY.md)
+[Build · Сборка](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/BUILD.md) · [Third-party notices · Сторонние компоненты](https://github.com/ANUNNAK7/RoboCop-VR/blob/v0.9.22/THIRD_PARTY.md)

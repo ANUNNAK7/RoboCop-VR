@@ -14,6 +14,7 @@ def test():
     lua.execute(VIDEO_HITCH, controls, lua.execute((SRC / "stream.lua").read_bytes()))
     lua.execute(BUTTONS, controls)
     lua.execute(FILM, controls)
+    print("PASS Quest abilities: granted classes, rejected, unavailable, interrupted and single-use requests")
     print("PASS Family captions: localized dialogue and options share the right view, "
           "DPI, camera changes, restore, owner and animation guards")
     print("PASS Quest cadence: 120 Hz XR vs 30 Hz UE, grip occlusion, skipped tracking break, "
@@ -401,6 +402,70 @@ for n,name in ipairs({"DASH","SHIELD","WAVE","TIME"}) do
     for _=1,30 do step() end
     local _,expired=step()
     assert(expired=="" and turns==0)
+end
+-- Model the reflected API separately from the desktop command fallback.
+do
+    local original=StaticFindObject
+    local paths={"GA_Dash","GA_Shield","GA_ShockWave","GA_Slomo"}
+    local labels={"РЫВОК","ЩИТ","ВОЛНА","ВРЕМЯ"}
+    local asc,cls={IsValid=function()return true end},{IsValid=function()return true end}
+    pawn.AbilitySystemComponent=asc
+    local lookups,calls,index,outcome=0,0,1,true
+    function StaticFindObject(path)
+        lookups=lookups+1
+        local expected=paths[index]
+        assert(path=="/Game/Blueprints/Abilities/Abilities/"..expected.."."..expected.."_C")
+        if outcome=="missing" then return nil end
+        return cls
+    end
+    function asc:TryActivateAbilityByClass(kind,allow)
+        assert(self==asc and kind==cls and allow==true)
+        calls=calls+1
+        if outcome=="throw" then error("API exception") end
+        return outcome
+    end
+    local function choose(n)
+        index=n
+        local p=open()
+        local w=p.questWheel
+        w.selected,w.drawn,w.grip=n,p.ns,p.pose[4]
+    end
+    for i=1,4 do
+        choose(i)
+        assert(lookups==i-1 and calls==i-1)
+        local p,fallback=step({rightTrigger=.21})
+        assert(p.questNotice==labels[i] and fallback=="" and not p.questWheel)
+        for j=1,24 do
+            local nextP,msg=step({},50000000)
+            assert(msg=="" and (j<13 or not nextP.questNotice))
+        end
+        assert(lookups==i and calls==i)
+    end
+    for _,mode in ipairs({false,"throw"}) do
+        outcome=mode
+        choose(2)
+        local p,msg=step()
+        assert(msg=="" and p.questNotice:find(mode and "НЕТ ОТВЕТА" or "НЕДОСТУПНО"))
+        for j=1,6 do local _,m=step();assert(m=="") end
+    end
+    assert(calls==6 and lookups==6)
+    outcome="missing"
+    choose(3)
+    assert(issued()=="WAVE" and calls==6 and lookups==7)
+    outcome=true
+    s.pawnId,s.worldId=12,23
+    for _,mode in ipairs({"pawn","world","murphy","tracking","pause","preview","center","trigger"}) do
+        choose(4)
+        if mode=="pawn" then s.pawnId=s.pawnId+1 end
+        if mode=="world" then s.worldId=s.worldId+1 end
+        s.murphy=mode=="murphy"
+        pc.bIsPaused=mode=="pause"
+        if mode=="center" then step({y=true}).questWheel.selected=0 end
+        local p,msg=step({leftLost=mode=="tracking",preview=mode=="preview",rightTrigger=mode=="trigger" and .48 or 0})
+        assert(not p.questNotice and msg=="" and not p.questWheel and calls==6 and lookups==7,mode)
+        s.murphy,pc.bIsPaused=nil,nil
+    end
+    s.pawnId,s.worldId,pawn.AbilitySystemComponent,StaticFindObject=nil,nil,nil,original
 end
 for _,bad in ipairs({"reset","lost","stale","missing","drop","jump","chord","token","locked"}) do
     local p=open()

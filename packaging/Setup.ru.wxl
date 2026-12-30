@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="ru-ru" Codepage="1251" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="Description">RCVR Native · Rogue City и Unfinished Business</String>
+  <String Id="Downgrade">Уже установлена более новая версия RCVR Native.</String>
+  <String Id="Windows">Для RCVR Native нужна 64-разрядная Windows.</String>
+  <String Id="Launch">Запустить RCVR Native</String>
+  <String Id="Guide">RCVR Native - Руководство</String>
+  <String Id="GuideDescription">Установка, управление и удаление</String>
+  <String Id="Title">Установка RCVR Native</String>
+  <String Id="Headline">Установка для текущего пользователя</String>
+  <String Id="Info">Откройте RCVR Native в меню «Пуск». Нажмите RU вверху, выберите игру и нажмите «Установить адаптер». Для второй игры повторите установку адаптера.</String>
+  <String Id="Note">Сейчас файлы игр и сохранения останутся без изменений.</String>
+  <String Id="Start">Установить</String>
+  <String Id="Cancel">Отмена</String>
+  <String Id="Finish">Откройте RCVR Native в меню «Пуск». При закрытой игре установите адаптер через лаунчер. Перед удалением лаунчера снимите адаптер в каждой игре.</String>
+  <String Id="Controls">RCVR Native - Управление Quest</String>
+</WixLocalization>

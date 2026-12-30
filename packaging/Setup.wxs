@@ -1,17 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="RCVR Native" Language="1049" Codepage="1251"
+  <Product Id="*" Name="RCVR Native" Language="$(var.Lcid)" Codepage="$(var.Cp)"
       Version="$(var.Version)" Manufacturer="RCVR" UpgradeCode="{8F69B665-7CBF-4343-B841-7FB1980B2731}">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
-             SummaryCodepage="1251" Description="RCVR Native · Rogue City и Unfinished Business" />
-    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Уже установлена более новая версия RCVR Native." />
+             SummaryCodepage="$(var.Cp)" Description="!(loc.Description)" />
+    <!-- Both translations replace the same product. No language filter. -->
+    <Upgrade Id="{8F69B665-7CBF-4343-B841-7FB1980B2731}">
+      <UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" Maximum="$(var.Version)" IncludeMaximum="yes" Property="RCVR_PREVIOUS" />
+      <UpgradeVersion Minimum="$(var.Version)" IncludeMinimum="no" OnlyDetect="yes" Property="RCVR_NEWER" />
+    </Upgrade>
+    <Condition Message="!(loc.Downgrade)">Installed OR NOT RCVR_NEWER</Condition>
+    <InstallExecuteSequence>
+      <RemoveExistingProducts After="InstallInitialize"/>
+    </InstallExecuteSequence>
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="RCVR.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="RCVR.ico"/>
     <Property Id="ARPNOMODIFY" Value="1"/>
     <Property Id="ARPINSTALLLOCATION" Secure="yes" />
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
-    <Condition Message="Для RCVR Native нужна 64-разрядная Windows.">Installed OR VersionNT64</Condition>
+    <Condition Message="!(loc.Windows)">Installed OR VersionNT64</Condition>
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="LocalAppDataFolder">
         <Directory Id="UserPrograms" Name="Programs">
@@ -22,9 +30,11 @@
               <?include Files.wxi ?>
               <?undef Group ?>
               <Shortcut Id="LaunchShortcut" Directory="ProgramMenuFolder" Name="RCVR Native" Target="[#LauncherExe]"
-                        WorkingDirectory="INSTALLFOLDER" Icon="RCVR.ico" Description="Запустить RCVR Native" Advertise="no" />
-              <Shortcut Id="GuideShortcut" Directory="ProgramMenuFolder" Name="RCVR Native - Руководство" Target="[INSTALLFOLDER]README.txt"
-                        WorkingDirectory="INSTALLFOLDER" Description="Установка, управление и удаление" Advertise="no" />
+                        WorkingDirectory="INSTALLFOLDER" Icon="RCVR.ico" Description="!(loc.Launch)" Advertise="no" />
+              <Shortcut Id="GuideShortcut" Directory="ProgramMenuFolder" Name="!(loc.Guide)" Target="[INSTALLFOLDER]INSTALL.$(var.Lang).txt"
+                        WorkingDirectory="INSTALLFOLDER" Description="!(loc.GuideDescription)" Advertise="no" />
+              <Shortcut Id="ControlsShortcut" Directory="ProgramMenuFolder" Name="!(loc.Controls)" Target="[INSTALLFOLDER]CONTROLS.$(var.Lang).txt"
+                        WorkingDirectory="INSTALLFOLDER" Description="!(loc.Controls)" Advertise="no" />
               <RemoveFolder Id="RemoveApp" Directory="INSTALLFOLDER" On="uninstall"/>
               <RemoveFolder Id="RemoveProgramsIfEmpty" Directory="UserPrograms" On="uninstall"/>
             </Component>
@@ -63,21 +73,21 @@
       <DialogRef Id="ProgressDlg"/>
       <DialogRef Id="ResumeDlg"/>
       <DialogRef Id="UserExit"/>
-      <Dialog Id="RcvrWelcome" Width="370" Height="270" Title="Установка RCVR Native">
+      <Dialog Id="RcvrWelcome" Width="370" Height="270" Title="!(loc.Title)">
         <Control Id="Brand" Type="Text" X="20" Y="14" Width="230" Height="30" Text="{\RTitle}RCVR Native" />
         <Control Id="Version" Type="Text" X="251" Y="23" Width="99" Height="16" RightAligned="yes" Text="v$(var.Version)   /   x64"/>
         <Control Id="Game" Type="Text" X="21" Y="47" Width="340" Height="16" Text="RoboCop: Rogue City   /   Unfinished Business"/>
         <Control Id="Top" Type="Line" X="20" Y="72" Width="330" Height="1"/>
-        <Control Id="Headline" Type="Text" X="21" Y="84" Width="329" Height="18" Text="{\WixUI_Font_Title}Установка для текущего пользователя"/>
+        <Control Id="Headline" Type="Text" X="21" Y="84" Width="329" Height="18" Text="{\WixUI_Font_Title}!(loc.Headline)"/>
         <Control Id="Location" Type="Text" X="21" Y="108" Width="326" Height="27" Text="[INSTALLFOLDER]" />
         <Control Id="Info" Type="Text" X="21" Y="144" Width="326" Height="44"
-            Text="Лаунчер появится в меню «Пуск». Откройте его, выберите игру и нажмите «Установить адаптер». Для второй игры повторите этот шаг отдельно."/>
-        <Control Id="Note" Type="Text" X="21" Y="197" Width="326" Height="26" Text="Сейчас файлы игр и сохранения останутся без изменений."/>
+            Text="!(loc.Info)"/>
+        <Control Id="Note" Type="Text" X="21" Y="197" Width="326" Height="26" Text="!(loc.Note)"/>
         <Control Id="Bottom" Type="Line" X="0" Y="229" Width="370" Height="1"/>
-        <Control Id="Start" Type="PushButton" X="172" Y="240" Width="94" Height="20" Default="yes" Text="Установить">
+        <Control Id="Start" Type="PushButton" X="172" Y="240" Width="94" Height="20" Default="yes" Text="!(loc.Start)">
           <Publish Event="EndDialog" Value="Return">1</Publish>
         </Control>
-        <Control Id="Cancel" Type="PushButton" X="273" Y="240" Width="77" Height="20" Cancel="yes" Text="Отмена">
+        <Control Id="Cancel" Type="PushButton" X="273" Y="240" Width="77" Height="20" Cancel="yes" Text="!(loc.Cancel)">
           <Publish Event="EndDialog" Value="Exit">1</Publish>
         </Control>
       </Dialog>
@@ -91,7 +101,7 @@
         <Show Dialog="RcvrWelcome" Before="ProgressDlg">NOT Installed</Show>
       </InstallUISequence>
     </UI>
-    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Откройте RCVR Native в меню «Пуск». При закрытой игре установите адаптер через лаунчер. Перед удалением лаунчера снимите адаптер в каждой игре."/>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="!(loc.Finish)"/>
     <UIRef Id="WixUI_Common"/>
   </Product>
 </Wix>

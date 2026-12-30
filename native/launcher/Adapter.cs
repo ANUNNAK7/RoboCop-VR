@@ -49,22 +49,22 @@ namespace RCVR {
             if (!String.IsNullOrEmpty(parent)) CheckPath(parent);
             try {
                 Require((File.GetAttributes(path) & FileAttributes.ReparsePoint)==0,
-                    "Путь проходит через ссылку или точку подключения. " + path);
+                    Ui.T("Path contains a link or mount point. ", "Путь проходит через ссылку или точку подключения. ") + path);
             } catch (FileNotFoundException) {} catch (DirectoryNotFoundException) {}
         }
         static string Local(string raw) {
             Require(!String.IsNullOrWhiteSpace(raw) && Regex.IsMatch(raw,@"^[a-zA-Z]:[\\/]") &&
                 !raw.Contains("]]") && !Regex.IsMatch(raw.Substring(2),@"[\x00-\x1f:*?""<>|]|[. ]([\\/]|$)"),
-                "Нужен абсолютный путь на локальном диске. " + raw);
+                Ui.T("Expected an absolute local path. ", "Нужен абсолютный путь на локальном диске. ") + raw);
             string path=Path.GetFullPath(raw).TrimEnd('\\');
             Require(path.Length>3 && new DriveInfo(path.Substring(0,3)).DriveType!=DriveType.Network,
-                "Выберите папку на локальном диске.");
+                Ui.T("Select a folder on a local drive.", "Выберите папку на локальном диске."));
             CheckPath(path);
             return path;
         }
         static string Child(string dir, string name) {
             string path=Path.GetFullPath(Path.Combine(dir,name));
-            Require(Inside(dir,path),"Путь выходит за пределы папки. " + name);
+            Require(Inside(dir,path),Ui.T("Path leaves the selected folder. ", "Путь выходит за пределы папки. ") + name);
             CheckPath(path);
             return path;
         }
@@ -72,13 +72,13 @@ namespace RCVR {
             foreach (string name in new[]{exe,exe+"-Win64-Shipping"}) {
                 var processes=Process.GetProcessesByName(name);
                 foreach (var proc in processes) proc.Dispose();
-                Require(processes.Length==0,"Сначала закройте игру " + exe + ".");
+                Require(processes.Length==0,Ui.T("First close the game ", "Сначала закройте игру ") + exe + ".");
             }
         }
         static void Clean(string bin) {
             foreach (string name in Conflicts) {
                 string path=Child(bin,name);
-                Require(!File.Exists(path) && !Directory.Exists(path),"Уже есть загрузчик, мод или конфликтующий файл. " + path);
+                Require(!File.Exists(path) && !Directory.Exists(path),Ui.T("Existing loader, mod or conflicting file found. ", "Уже есть загрузчик, мод или конфликтующий файл. ") + path);
             }
         }
         static string Hash(Stream stream) {
@@ -93,30 +93,30 @@ namespace RCVR {
             using (var s=File.OpenRead(path)) return Hash(s);
         }
         static void Verify(string path, string expected) {
-            Require(Same(FileHash(path),expected),"Файл изменён. Проверьте его перед продолжением. " + path);
+            Require(Same(FileHash(path),expected),Ui.T("File changed. Check it before continuing. ", "Файл изменён. Проверьте его перед продолжением. ") + path);
         }
         static void ReadPackage(string dir, Dictionary<string,byte[]> files) {
             using (var stream=File.OpenRead(Child(dir,"UE4SS_v4.0.0.zip"))) {
-                Require(Hash(stream)==ZipHash,"Не совпадает SHA-256 исходного архива UE4SS 4.0.0.");
+                Require(Hash(stream)==ZipHash,Ui.T("UE4SS 4.0.0 archive SHA-256 mismatch.", "Не совпадает SHA-256 исходного архива UE4SS 4.0.0."));
                 stream.Position=0;
                 using (var zip=new ZipArchive(stream,ZipArchiveMode.Read)) foreach (var file in Vendor) {
                     var entry=zip.GetEntry(file.Key);
-                    Require(entry!=null,"В архиве отсутствует " + file.Key);
+                    Require(entry!=null,Ui.T("Missing from the archive: ", "В архиве отсутствует ") + file.Key);
                     byte[] data;
                     using (var source=entry.Open()) using (var buffer=new MemoryStream()) {
                         source.CopyTo(buffer); data=buffer.ToArray();
                     }
                     if (file.Key=="ue4ss/UE4SS-settings.ini")
                         data=Utf8.GetBytes(Utf8.GetString(data).Replace("EnableDumping = 1","EnableDumping = 0"));
-                    Require(Digest(data)==file.Value,"Не совпадает SHA-256 компонента " + file.Key);
+                    Require(Digest(data)==file.Value,Ui.T("Component SHA-256 mismatch for ", "Не совпадает SHA-256 компонента ") + file.Key);
                     files.Add(file.Key,data);
                 }
             }
             foreach (string lua in Scripts) {
                 string path=Child(dir,"RCVRStereo/Scripts/"+lua);
-                Require(File.Exists(path) && new FileInfo(path).Length<=4194304,"Не найден или повреждён модуль " + lua);
+                Require(File.Exists(path) && new FileInfo(path).Length<=4194304,Ui.T("Missing or damaged module ", "Не найден или повреждён модуль ") + lua);
                 byte[] script=File.ReadAllBytes(path);
-                Require(!String.IsNullOrWhiteSpace(Utf8.GetString(script)),"Пустой модуль " + lua);
+                Require(!String.IsNullOrWhiteSpace(Utf8.GetString(script)),Ui.T("Empty module ", "Пустой модуль ") + lua);
                 files.Add(Mod+"/Scripts/"+lua,script);
             }
         }
@@ -132,7 +132,7 @@ namespace RCVR {
         }
         static void Install(string bin, string exe, Dictionary<string,byte[]> files, Dictionary<string,string> hashes) {
             string stage=Child(bin,".RCVR-stage-"+Guid.NewGuid().ToString("N"));
-            Require(!Directory.Exists(stage),"Временная папка уже существует.");
+            Require(!Directory.Exists(stage),Ui.T("Temporary folder already exists.", "Временная папка уже существует."));
             bool published=false;
             try {
                 foreach (string folder in Folders) Directory.CreateDirectory(Child(stage,folder));
@@ -182,7 +182,7 @@ namespace RCVR {
         }
         static Dictionary<string,string> Owned(string root, string bin, string key, Dictionary<string,string> pins) {
             string path=Child(bin,Receipt);
-            const string error="Не удалось подтвердить, что файлы принадлежат RCVR.";
+            string error=Ui.T("Could not verify that these files belong to RCVR.", "Не удалось подтвердить, что файлы принадлежат RCVR.");
             Require(File.Exists(path) && new FileInfo(path).Length<=32768,error);
             byte[] receipt=File.ReadAllBytes(path);
             var json=new JavaScriptSerializer {MaxJsonLength=32768,RecursionLimit=6};
@@ -211,16 +211,16 @@ namespace RCVR {
                 Require(hash!=null && Regex.IsMatch(hash,@"\A[0-9A-Fa-f]{64}\z") &&
                     (!pins.ContainsKey(name) || Same(hash,pins[name])),error+" "+name);
                 string file=Child(bin,name);
-                if (name==Frame) Require(Header(file,512,"RCV2"),"Повреждён канал стереокадров.");
+                if (name==Frame) Require(Header(file,512,"RCV2"),Ui.T("Damaged stereo frame channel.", "Повреждён канал стереокадров."));
                 string actual=FileHash(file);
-                Require(name==Frame || Same(actual,hash),"Файл изменён, установка сохранена. " + file);
+                Require(name==Frame || Same(actual,hash),Ui.T("File changed. Installation kept intact. ", "Файл изменён, установка сохранена. ") + file);
                 owned.Add(name,actual);
             }
             AddRuntime(bin,owned);
             return owned;
         }
         static void Remove(string bin, string exe, string backup, Dictionary<string,string> owned) {
-            Require(!Directory.Exists(backup),"Резервная папка уже существует.");
+            Require(!Directory.Exists(backup),Ui.T("Backup folder already exists.", "Резервная папка уже существует."));
             foreach (var item in owned) {
                 string to=Child(backup,item.Key);
                 Directory.CreateDirectory(Path.GetDirectoryName(to));
@@ -241,14 +241,14 @@ namespace RCVR {
         }
 
         internal static void Change(string key, string shipping, string packageDir, string backupRoot, bool remove) {
-            Require(key=="rc" || key=="ub","Неизвестная версия игры.");
+            Require(key=="rc" || key=="ub",Ui.T("Unknown game version.", "Неизвестная версия игры."));
             string exe=key=="rc" ? "RoboCop" : "RoboCopUnfinishedBusiness";
             string end=@"\Game\Binaries\Win64\"+exe+"-Win64-Shipping.exe";
             string path=Local(shipping);
             Require(path.EndsWith(end,StringComparison.OrdinalIgnoreCase) && File.Exists(path),
-                "Не найден ожидаемый исполняемый файл Steam для "+exe+".");
+                Ui.T("Expected Steam executable not found for ", "Не найден ожидаемый исполняемый файл Steam для ")+exe+".");
             string root=Local(path.Substring(0,path.Length-end.Length));
-            Require(File.Exists(Child(root,exe+".exe")),"В корне игры нет файла "+exe+".exe.");
+            Require(File.Exists(Child(root,exe+".exe")),Ui.T("Missing from the game folder: ", "В корне игры нет файла ")+exe+".exe.");
             string bin=Child(root,BinDir);
             Closed(exe);
             var files=new Dictionary<string,byte[]>();
@@ -261,7 +261,7 @@ namespace RCVR {
             foreach (var item in files) hashes.Add(item.Key,Digest(item.Value));
             if (remove) {
                 string parent=Local(backupRoot);
-                Require(!Same(root,parent) && !Inside(root,parent),"Резервная папка должна находиться за пределами игры.");
+                Require(!Same(root,parent) && !Inside(root,parent),Ui.T("The backup folder must be outside the game.", "Резервная папка должна находиться за пределами игры."));
                 Remove(bin,exe,Child(parent,"RCVR-"+key+"-"+Guid.NewGuid().ToString("N")),Owned(root,bin,key,hashes));
                 return;
             }

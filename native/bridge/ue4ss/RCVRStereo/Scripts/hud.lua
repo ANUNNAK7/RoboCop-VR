@@ -627,23 +627,52 @@ local function palm(ctx)
     local c,r=cos(a),sin(a)
     return {x=pose.origin.x+c*x-r*y,y=pose.origin.y+r*x+c*y,z=pose.origin.z+z}
 end
-local function selection(w,f,r,u,x,y,k,grip)
-    if f<19 or f>w.depth+29 or f<w.depth-26 then return 0 end
-    local dx,dy=(r/f-x)/k,(u/f-y)/k
-    -- Require a real reach even if the opening palm was off-centre.
-    -- Once over a cell, allow a little extra travel to avoid edge flutter.
-    if not w.moved then
-        local a=w.origin
-        if a and (not grip or (a.x-grip.x)^2+(a.y-grip.y)^2+(a.z-grip.z)^2<3.5^2) then return 0 end
-        if (r-w.r)^2+(u-w.u)^2+(f-w.f)^2<4^2 then return 0 end
-        w.moved=true
-    end
+local function hitTest(w,dx,dy)
+    -- Reserve a real neutral area even when the previous cell was enlarged.
+    if (dx/.079)^2+(dy/.064)^2<=1 then return 0 end
     local hit,nearest=0,math.huge
     for i,o in ipairs(options) do
-        local dist=((dx-o[2])/.118)^2+((dy-o[3])/.099)^2
-        if dist<nearest and dist<=(w.selected==i and 1.24^2 or 1) then hit,nearest=i,dist end
+        local dist=((dx-o[2])/.144)^2+((dy-o[3])/.119)^2
+        if dist<nearest and dist<=(w.selected==i and 1.18^2 or 1) then hit,nearest=i,dist end
     end
     return hit
+end
+local function axes(h,pt)
+    if not point(pt) then return 0,0,0 end
+    local a,b,c=pt.x-h.x,pt.y-h.y,pt.z-h.z
+    return a*h.fx+b*h.fy+c*h.fz,a*h.rx+b*h.ry+c*h.rz,a*h.ux+b*h.uy+c*h.uz
+end
+local function selection(w,f,r,u,x,y,k,grip,ctx,h)
+    local a=w.origin
+    local motion=a and grip and (a.x-grip.x)^2+(a.y-grip.y)^2+(a.z-grip.z)^2
+    local distance=(r-w.r)^2+(u-w.u)^2+(f-w.f)^2
+    -- The support hand can stay on the gun while the controller reaches
+    -- for a label. In that case use its live world pose, never the right hand.
+    if motion and motion>=3^2 and distance<1.8^2 then
+        f,r,u=axes(h,ctx.eyes[4])
+    end
+    if f<14 or f>98 then return 0 end
+    local dx,dy=(r/f-x)/k,(u/f-y)/k
+    if not w.moved then
+        if a and (not motion or motion<2.2^2) or not a and distance<2.2^2 then return 0,dx,dy end
+        w.moved=true
+    end
+    return hitTest(w,dx,dy),dx,dy
+end
+-- A small binocular marker stays on the same plane as the labels. It
+-- follows the exact test point, including when a support grip limits IK.
+local function cursor(s,w,h,x,y,k,dx,dy)
+    if not dx or abs(dx)>.35 or abs(dy)>.29 then hide(s,"choiceDot");return end
+    local pt=pin(h,w.depth,w.depth*(x+dx*k),w.depth*(y+dy*k))
+    for i=1,2 do
+        local g=anchor(s,i,"choiceDot",pt,.014*k,.014*k)
+        if not g then hide(s,"choiceDot");return end
+        if not g.ready then
+            add(s,g.obj,0,0,1,1,glass)
+            add(s,g.obj,.16,.16,.84,.84,selectedInk)
+            g.ready=true
+        end
+    end
 end
 local function wheelPanel(s,ctx,w)
     local p=ctx.p
@@ -652,13 +681,7 @@ local function wheelPanel(s,ctx,w)
     local pt,h=palm(ctx),s.head
     local grip=p.pose and p.pose[4]
     if not point(grip) then grip=nil end
-    local f,r,u=0,0,0
-    if point(pt) then
-        local a,b,c=pt.x-h.x,pt.y-h.y,pt.z-h.z
-        f=a*h.fx+b*h.fy+c*h.fz
-        r=a*h.rx+b*h.ry+c*h.rz
-        u=a*h.ux+b*h.uy+c*h.uz
-    end
+    local f,r,u=axes(h,pt)
     if not w.depth then
         w.f,w.r,w.u,w.origin=f,r,u,grip
         w.depth=min(57,max(45,f))
@@ -671,13 +694,15 @@ local function wheelPanel(s,ctx,w)
     if k<=0 then return end
     local x=max(left+.33*k,min(right-.33*k,w.x))
     local y=max(bottom+.22*k,min(top-.22*k,w.y))
-    w.selected=selection(w,f,r,u,x,y,k,grip)
+    local choice,dx,dy=selection(w,f,r,u,x,y,k,grip,ctx,h)
+    w.selected=choice
     for i,o in ipairs(options) do
         if not option(s,w,i,o,x,y,k) then return end
     end
     local text=w.selected>0 and "ОТПУСТИ Y" or "ЛЕВОЙ РУКОЙ"
     local _,paired=caption(s,"title",pin(h,w.depth,x*w.depth,y*w.depth),text,.205*k,.033*k)
     if not paired then return end
+    cursor(s,w,h,x,y,k,dx,dy)
     w.drawn,w.grip=p.ns,grip
     return true
 end
@@ -687,6 +712,7 @@ local function commands(s,ctx)
     s.wheel=w~=nil
     if w and wheelPanel(s,ctx,w) then return end
     if w then w.selected=0;hide(s,"title") end
+    hide(s,"choiceDot")
     for _,o in ipairs(options) do hide(s,o.key) end
 end
 local function prompt(s,ctx,stats)
@@ -712,7 +738,10 @@ local function prompt(s,ctx,stats)
     end
     -- Keep room between a low action prompt and the lower health line.
     local objective=action and action.objective
-    if not wheel then visorText(s,"title",0,-.245,title,objective and .278 or .198,objective and .032 or .0235,noticeDepth) end
+    if not wheel then
+        if p.questNotice and not (p.a or p.b or p.x) then title,objective=p.questNotice,true end
+        visorText(s,"title",0,-.245,title,objective and .278 or .198,objective and .032 or .0235,noticeDepth)
+    end
     local spare=stats.spare and stats.spare.p
     if point(spare) and not stats.tokenVisible then
         local h=s.head
