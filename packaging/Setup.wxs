@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="RCVR Native" Language="1049" Codepage="1251"
+      Version="$(var.Version)" Manufacturer="RCVR" UpgradeCode="{8F69B665-7CBF-4343-B841-7FB1980B2731}">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             SummaryCodepage="1251" Description="RCVR Native · Rogue City и Unfinished Business" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Уже установлена более новая версия RCVR Native." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="RCVR.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="RCVR.ico"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="ARPINSTALLLOCATION" Secure="yes" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
+    <Condition Message="Для RCVR Native нужна 64-разрядная Windows.">Installed OR VersionNT64</Condition>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserPrograms" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="RCVR Native">
+            <Component Id="App" Guid="{61E92755-8D5F-4FBC-A797-660F5AE12BB7}" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\RCVR\NativeSetup" Name="Launcher" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes"/>
+              <?define Group = "app" ?>
+              <?include Files.wxi ?>
+              <?undef Group ?>
+              <Shortcut Id="LaunchShortcut" Directory="ProgramMenuFolder" Name="RCVR Native" Target="[#LauncherExe]"
+                        WorkingDirectory="INSTALLFOLDER" Icon="RCVR.ico" Description="Запустить RCVR Native" Advertise="no" />
+              <Shortcut Id="GuideShortcut" Directory="ProgramMenuFolder" Name="RCVR Native - Руководство" Target="[INSTALLFOLDER]README.txt"
+                        WorkingDirectory="INSTALLFOLDER" Description="Установка, управление и удаление" Advertise="no" />
+              <RemoveFolder Id="RemoveApp" Directory="INSTALLFOLDER" On="uninstall"/>
+              <RemoveFolder Id="RemoveProgramsIfEmpty" Directory="UserPrograms" On="uninstall"/>
+            </Component>
+            <Directory Id="AdapterRoot" Name="RCVRStereo">
+              <Directory Id="Scripts" Name="Scripts">
+                <Component Id="ScriptsFiles" Guid="{4B10F53B-165B-4A94-9D8F-E6A16ED38B0F}" Win64="yes">
+                  <RegistryValue Root="HKCU" Key="Software\RCVR\NativeSetup" Name="Scripts" Value="$(var.Version)" Type="string" KeyPath="yes"/>
+                  <?define Group = "lua" ?>
+                  <?include Files.wxi ?>
+                  <?undef Group ?>
+                  <RemoveFolder Id="RemoveScripts" Directory="Scripts" On="uninstall"/>
+                  <RemoveFolder Id="RemoveAdapterRoot" Directory="AdapterRoot" On="uninstall"/>
+                </Component>
+              </Directory>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+    </Directory>
+    <Feature Id="RCVR" Title="RCVR Native" Level="1" Absent="disallow">
+      <ComponentRef Id="App"/>
+      <ComponentRef Id="ScriptsFiles"/>
+    </Feature>
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9"/>
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12"/>
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes"/>
+      <TextStyle Id="RTitle" FaceName="Segoe UI" Size="17" Bold="yes" Red="10" Green="91" Blue="72" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal"/>
+      <DialogRef Id="ErrorDlg"/>
+      <DialogRef Id="FatalError"/>
+      <DialogRef Id="FilesInUse"/>
+      <DialogRef Id="MsiRMFilesInUse"/>
+      <DialogRef Id="PrepareDlg"/>
+      <DialogRef Id="ProgressDlg"/>
+      <DialogRef Id="ResumeDlg"/>
+      <DialogRef Id="UserExit"/>
+      <Dialog Id="RcvrWelcome" Width="370" Height="270" Title="Установка RCVR Native">
+        <Control Id="Brand" Type="Text" X="20" Y="14" Width="230" Height="30" Text="{\RTitle}RCVR Native" />
+        <Control Id="Version" Type="Text" X="251" Y="23" Width="99" Height="16" RightAligned="yes" Text="v$(var.Version)   /   x64"/>
+        <Control Id="Game" Type="Text" X="21" Y="47" Width="340" Height="16" Text="RoboCop: Rogue City   /   Unfinished Business"/>
+        <Control Id="Top" Type="Line" X="20" Y="72" Width="330" Height="1"/>
+        <Control Id="Headline" Type="Text" X="21" Y="84" Width="329" Height="18" Text="{\WixUI_Font_Title}Установка для текущего пользователя"/>
+        <Control Id="Location" Type="Text" X="21" Y="108" Width="326" Height="27" Text="[INSTALLFOLDER]" />
+        <Control Id="Info" Type="Text" X="21" Y="144" Width="326" Height="44"
+            Text="Лаунчер появится в меню «Пуск». Откройте его, выберите игру и нажмите «Установить адаптер». Для второй игры повторите этот шаг отдельно."/>
+        <Control Id="Note" Type="Text" X="21" Y="197" Width="326" Height="26" Text="Сейчас файлы игр и сохранения останутся без изменений."/>
+        <Control Id="Bottom" Type="Line" X="0" Y="229" Width="370" Height="1"/>
+        <Control Id="Start" Type="PushButton" X="172" Y="240" Width="94" Height="20" Default="yes" Text="Установить">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="273" Y="240" Width="77" Height="20" Cancel="yes" Text="Отмена">
+          <Publish Event="EndDialog" Value="Exit">1</Publish>
+        </Control>
+      </Dialog>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <InstallUISequence>
+        <Show Dialog="RcvrWelcome" Before="ProgressDlg">NOT Installed</Show>
+      </InstallUISequence>
+    </UI>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Откройте RCVR Native в меню «Пуск». При закрытой игре установите адаптер через лаунчер. Перед удалением лаунчера снимите адаптер в каждой игре."/>
+    <UIRef Id="WixUI_Common"/>
+  </Product>
+</Wix>

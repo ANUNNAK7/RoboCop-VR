@@ -1,0 +1,3 @@
+# The launcher verifies exact module bytes.
+* -text
+*.md text eol=lf

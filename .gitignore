@@ -1,0 +1,16 @@
+/.qa/
+/build/
+/release/
+__pycache__/
+*.pyc
+*.user
+*.sav
+*.log
+*.zip
+*.exe
+*.dll
+*.addon64
+*.msi
+*.wixobj
+*.wixpdb
+rcvr_paths.lua
